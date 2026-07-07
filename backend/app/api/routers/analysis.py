@@ -31,7 +31,7 @@ def analyze(req: AnalyzeRequest) -> ApiResponse[AnalysisResponse]:
 @router.get("/analyses")
 def list_analyses(limit: int = Query(50, ge=1, le=200)) -> ApiResponse[list[AnalysisListItem]]:
     rows = analysis_repository.list_recent(limit)
-    items = [AnalysisListItem(**row.__dict__) for row in rows]
+    items = [AnalysisListItem(**row) for row in rows]
     return ApiResponse.ok(items)
 
 

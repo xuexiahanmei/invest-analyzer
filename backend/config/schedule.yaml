@@ -3,7 +3,7 @@
 # ═══════════════════════════════════════════════
 #  recurring 每筆:cron 或 interval_minutes 擇一
 #    cron 格式 = "分 時 日 月 星期"   例:"30 16 * * mon-fri"
-#    時間以「本機時區」為準
+#    未指定 timezone 時以本機時區為準,可對每筆 recurring 加 timezone:(IANA 名稱,例 America/New_York)
 #    model 可填 opus / sonnet / haiku(不填則用 settings.yaml 預設)
 #    enabled: false 可暫時停用某筆而不刪除
 # ═══════════════════════════════════════════════
@@ -11,14 +11,15 @@
 recurring:
   - name: us_daily
     enabled: true
-    cron: "30 5 * * tue-sat"      # 美股收盤後(夏令 ≈ 台灣清晨 5:30,依需求改)
+    cron: "35 16 * * mon-fri"     # 美股收盤(16:00 ET)後 35 分,夏冬令自動換算
+    timezone: America/New_York
     market: us
     strategy: trend_following
     model: sonnet
 
-  - name: crypto_hourly
+  - name: crypto_4h
     enabled: true
-    interval_minutes: 60          # 每 60 分鐘一次(加密 24h)
+    interval_minutes: 240         # 每 4 小時一次(走 claude 訂閱額度,頻率勿設太高)
     market: crypto
     strategy: mean_reversion
     model: haiku
@@ -37,7 +38,7 @@ recurring:
 # ═══════════════════════════════════════════════
 special_events:
   - name: nfp_2026_07
-    enabled: true
+    enabled: false                # 已過期,留作格式範例
     run_at: "2026-07-03 20:30"    # 7 月非農(美東 08:30 ≈ 台灣夏令 20:30)
     market: us
     strategy: news_event

@@ -78,3 +78,4 @@ backend/app/
 
 `core/scheduler.py`(APScheduler)依 `schedule.yaml` 註冊 `recurring`(cron /
 interval)與 `special_events`(一次性,如非農)。`POST /api/jobs/reload` 可熱重載。
+cron 類型可為每筆設定 `timezone`(IANA 名稱),未設定則用本機時區。

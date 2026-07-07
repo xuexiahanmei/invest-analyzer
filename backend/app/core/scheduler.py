@@ -50,7 +50,7 @@ def load_schedule() -> list[str]:
             continue
         name = job["name"]
         if job.get("cron"):
-            trig = CronTrigger.from_crontab(job["cron"])
+            trig = CronTrigger.from_crontab(job["cron"], timezone=job.get("timezone"))
         elif job.get("interval_minutes"):
             trig = IntervalTrigger(minutes=int(job["interval_minutes"]))
         else:
