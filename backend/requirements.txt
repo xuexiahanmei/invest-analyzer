@@ -1,0 +1,8 @@
+fastapi>=0.110
+uvicorn[standard]>=0.29
+apscheduler>=3.10,<4
+yfinance>=0.2.40
+pandas>=2.0
+pyyaml>=6.0
+pydantic>=2.6
+pydantic-settings>=2.2

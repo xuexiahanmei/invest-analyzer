@@ -1,0 +1,44 @@
+# ═══════════════════════════════════════════════
+#  定時分析排程(可自由調整;改完打 POST /jobs/reload 即生效)
+# ═══════════════════════════════════════════════
+#  recurring 每筆:cron 或 interval_minutes 擇一
+#    cron 格式 = "分 時 日 月 星期"   例:"30 16 * * mon-fri"
+#    時間以「本機時區」為準
+#    model 可填 opus / sonnet / haiku(不填則用 settings.yaml 預設)
+#    enabled: false 可暫時停用某筆而不刪除
+# ═══════════════════════════════════════════════
+
+recurring:
+  - name: us_daily
+    enabled: true
+    cron: "30 5 * * tue-sat"      # 美股收盤後(夏令 ≈ 台灣清晨 5:30,依需求改)
+    market: us
+    strategy: trend_following
+    model: sonnet
+
+  - name: crypto_hourly
+    enabled: true
+    interval_minutes: 60          # 每 60 分鐘一次(加密 24h)
+    market: crypto
+    strategy: mean_reversion
+    model: haiku
+
+  - name: tw_daily
+    enabled: true
+    cron: "0 14 * * mon-fri"      # 台股收盤後 14:00
+    market: tw
+    strategy: trend_following
+    model: sonnet
+
+# ═══════════════════════════════════════════════
+#  特殊事件(一次性時點):非農 NFP、FOMC、CPI 等
+#    run_at 格式 = "YYYY-MM-DD HH:MM"(本機時區)
+#    跑完一次即結束;時間已過的會自動略過
+# ═══════════════════════════════════════════════
+special_events:
+  - name: nfp_2026_07
+    enabled: true
+    run_at: "2026-07-03 20:30"    # 7 月非農(美東 08:30 ≈ 台灣夏令 20:30)
+    market: us
+    strategy: news_event
+    model: opus

@@ -1,0 +1,90 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: dark;
+}
+
+body {
+  margin: 0;
+  font-family: ui-sans-serif, system-ui, "Segoe UI", "Microsoft JhengHei", sans-serif;
+}
+
+/* ── AI markdown 報告渲染 ───────────────────── */
+.markdown {
+  line-height: 1.6;
+  font-size: 0.95rem;
+}
+.markdown h1 {
+  font-size: 1.5rem;
+  font-weight: 700;
+  margin: 0.6em 0 0.4em;
+}
+.markdown h2 {
+  font-size: 1.2rem;
+  font-weight: 700;
+  margin: 0.9em 0 0.35em;
+  border-bottom: 1px solid #232a39;
+  padding-bottom: 0.2em;
+}
+.markdown h3 {
+  font-size: 1.05rem;
+  font-weight: 600;
+  margin: 0.6em 0 0.3em;
+}
+.markdown p {
+  margin: 0.45em 0;
+}
+.markdown ul {
+  margin: 0.4em 0;
+  padding-left: 1.3em;
+  list-style: disc;
+}
+.markdown ol {
+  margin: 0.4em 0;
+  padding-left: 1.5em;
+  list-style: decimal;
+}
+.markdown li {
+  margin: 0.2em 0;
+}
+.markdown strong {
+  color: #f1f5f9;
+  font-weight: 700;
+}
+.markdown a {
+  color: #60a5fa;
+}
+.markdown table {
+  border-collapse: collapse;
+  margin: 0.7em 0;
+  width: 100%;
+  font-size: 0.9rem;
+}
+.markdown th,
+.markdown td {
+  border: 1px solid #232a39;
+  padding: 0.4em 0.6em;
+  text-align: left;
+}
+.markdown th {
+  background: #161c28;
+}
+.markdown blockquote {
+  border-left: 3px solid #3b82f6;
+  padding: 0.2em 0.9em;
+  color: #9aa4b2;
+  margin: 0.7em 0;
+  background: #0f1521;
+}
+.markdown hr {
+  border: none;
+  border-top: 1px solid #232a39;
+  margin: 1.1em 0;
+}
+.markdown code {
+  background: #1b2130;
+  padding: 0.1em 0.35em;
+  border-radius: 4px;
+  font-family: ui-monospace, "Cascadia Code", monospace;
+  font-size: 0.85em;
+}

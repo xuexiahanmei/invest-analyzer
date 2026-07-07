@@ -1,0 +1,15 @@
+# 各市場要分析的標的(yfinance 代號)
+# 美股直接用代號;加密用 XXX-USD;台股用 數字.TW
+us:
+  - AAPL
+  - NVDA
+  - MSFT
+
+crypto:
+  - BTC-USD
+  - ETH-USD
+
+tw:
+  - 2330.TW   # 台積電
+  - 2317.TW   # 鴻海
+  - 2454.TW   # 聯發科

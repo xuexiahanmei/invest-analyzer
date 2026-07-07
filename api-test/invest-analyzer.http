@@ -1,0 +1,32 @@
+@base = http://127.0.0.1:8000
+
+### 服務資訊
+GET {{base}}/api/
+
+### 策略清單
+GET {{base}}/api/strategies
+
+### 各市場標的
+GET {{base}}/api/watchlist
+
+### 立即分析(美股 / 趨勢跟蹤 / sonnet)
+POST {{base}}/api/analyze
+Content-Type: application/json
+
+{
+  "market": "us",
+  "strategy": "trend_following",
+  "model": "sonnet"
+}
+
+### 歷史清單
+GET {{base}}/api/analyses?limit=20
+
+### 單筆分析
+GET {{base}}/api/analyses/1
+
+### 排程工作
+GET {{base}}/api/jobs
+
+### 重新載入排程
+POST {{base}}/api/jobs/reload

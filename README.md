@@ -1,0 +1,67 @@
+# invest-analyzer
+
+定時抓取**美股 / 加密貨幣 / 台股**資料,套上不同策略的 system prompt,透過本地
+**`claude -p`** 進行 AI 分析,並用 React 儀表板呈現。
+
+> 走你現有的 Claude Code 登入(`claude -p`),**不需要 API key、也不另外計費**。
+
+## 技術棧
+
+| 層級 | 技術 |
+| ---- | ---- |
+| 前端 | React 19 + TypeScript + Vite + Tailwind CSS |
+| 後端 | FastAPI + Python 3.12 + APScheduler + SQLite |
+| 資料 | yfinance(階段一)|
+| AI   | 本地 `claude -p`(headless)|
+
+## 目錄結構
+
+```
+invest-analyzer/
+├── frontend/   # React(components / features / pages / layouts / router / services / ...)
+├── backend/    # FastAPI(api / services / repositories / models / schemas / core / exceptions)
+├── docs/
+│   └── architecture/   # 系統設計文件
+├── api-test/   # HTTP 測試檔(VS Code REST Client)
+└── scripts/    # dev 啟動腳本
+```
+
+## 快速開始
+
+先複製環境變數:`cp .env.example .env`(全部留預設即可在本機跑)。
+
+**一鍵啟動(開兩個視窗):**
+
+```powershell
+./scripts/dev.ps1
+```
+
+**或手動開兩個終端機:**
+
+```powershell
+# 終端機 1 — 後端
+cd backend
+python -m venv .venv ; .\.venv\Scripts\Activate.ps1 ; pip install -r requirements.txt
+python run.py
+
+# 終端機 2 — 前端
+cd frontend
+npm install
+npm run dev
+```
+
+- 儀表板:http://localhost:5173
+- API 文件(Swagger):http://127.0.0.1:8000/docs
+- 前端開發時透過 Vite proxy 將 `/api` 轉發到後端(同源,免 CORS)。
+
+## 文件
+
+- [系統總覽](docs/architecture/system-overview.md)
+- [後端架構](docs/architecture/backend-architecture.md)
+- [前端架構](docs/architecture/frontend-architecture.md)
+
+## 階段二(預告)
+
+更穩的資料來源(Finnhub / 交易所 API / FinMind)、回測、通知推播、價格圖表(lightweight-charts)。
+
+> ⚠️ 本工具為個人研究輔助,**不構成投資建議**。
