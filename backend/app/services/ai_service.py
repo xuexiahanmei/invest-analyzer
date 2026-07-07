@@ -1,18 +1,24 @@
 """AI analysis via the local `claude -p` CLI (headless mode).
 
 Uses the existing Claude Code login — no API key, no separate billing.
-- --system-prompt: replace the default system prompt with the strategy persona
+- --system-prompt-file: pass the strategy persona as a file path instead of an
+  inline string, avoiding command-line length limits and shell-escaping issues
 - --tools "": disable all tools (pure text reasoning)
 - --output-format json: get result text plus cost info
 - market data is piped via stdin to avoid command-line length limits
+- the subprocess cwd is a neutral temp directory (not the repo) so claude -p
+  does not walk up the tree and pick up the project's CLAUDE.md as extra context
 """
 from __future__ import annotations
 
 import json
 import shutil
 import subprocess
+import tempfile
+from pathlib import Path
 
-from app.core.config import BACKEND_DIR, get_settings
+from app.core.config import get_settings
+from app.exceptions import UpstreamError
 
 
 def _resolve_claude() -> str:
@@ -20,7 +26,7 @@ def _resolve_claude() -> str:
     return shutil.which(cmd) or cmd
 
 
-def analyze(system_prompt: str, user_prompt: str, model: str | None = None) -> dict:
+def analyze(system_prompt_file: Path, user_prompt: str, model: str | None = None) -> dict:
     settings = get_settings()
     model = model or settings.default_model
 
@@ -28,7 +34,7 @@ def analyze(system_prompt: str, user_prompt: str, model: str | None = None) -> d
         _resolve_claude(),
         "-p",
         "--model", model,
-        "--system-prompt", system_prompt,
+        "--system-prompt-file", str(system_prompt_file),
         "--tools", "",
         "--output-format", "json",
         "--no-session-persistence",
@@ -42,20 +48,21 @@ def analyze(system_prompt: str, user_prompt: str, model: str | None = None) -> d
             text=True,
             encoding="utf-8",
             timeout=settings.analysis_timeout,
-            cwd=str(BACKEND_DIR),
+            # Run outside the repo so claude -p does not pick up the project's CLAUDE.md as context.
+            cwd=tempfile.gettempdir(),
         )
     except FileNotFoundError as e:
-        raise RuntimeError(
-            "claude CLI not found. Ensure Claude Code is installed and on PATH, "
-            "or set CLAUDE_COMMAND in .env to its absolute path."
+        raise UpstreamError(
+            "找不到 claude CLI。請確認 Claude Code 已安裝且在 PATH 上,或在 .env 設定 CLAUDE_COMMAND 為絕對路徑。"
         ) from e
     except subprocess.TimeoutExpired as e:
-        raise RuntimeError(f"claude analysis timed out (>{settings.analysis_timeout}s)") from e
+        raise UpstreamError(
+            f"claude 分析超時(超過 {settings.analysis_timeout} 秒)。可在 .env 調高 ANALYSIS_TIMEOUT。"
+        ) from e
 
     if proc.returncode != 0:
-        raise RuntimeError(
-            f"claude CLI failed (code {proc.returncode}): {(proc.stderr or '').strip()}"
-        )
+        stderr = (proc.stderr or "").strip()[:300] or "(無錯誤輸出)"
+        raise UpstreamError(f"claude CLI 執行失敗(exit {proc.returncode}):{stderr}")
 
     out = (proc.stdout or "").strip()
     try:

@@ -46,8 +46,11 @@ backend/app/
 | ---- | ---- |
 | `NotFoundError` | 404 |
 | `BadRequestError` | 400 |
+| `UpstreamError` | 502 |
 | `RequestValidationError` | 400(VALIDATION_ERROR) |
 | 其他 | 500 |
+
+`UpstreamError` 代表 claude CLI 呼叫失敗或逾時(找不到指令、執行失敗、逾時皆屬此類),錯誤碼為 `UPSTREAM_ERROR`,`message` 含 stderr 摘要。
 
 ## API 端點(掛在 `/api`)
 
@@ -61,6 +64,8 @@ backend/app/
 | GET | `/api/analyses/{id}` | 單筆完整內容 |
 | GET | `/api/jobs` | 排程工作與下次執行時間 |
 | POST | `/api/jobs/reload` | 重新載入 schedule.yaml |
+
+`POST /api/analyze` 會驗證輸入:`model` 需在 `settings.allowed_models` 內(否則 400)、`interval` 限定白名單 `1m/2m/5m/15m/30m/60m/90m/1h/1d/5d/1wk/1mo`、`symbols` 至多 20 檔。
 
 ## 設定
 

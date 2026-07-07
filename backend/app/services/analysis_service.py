@@ -34,15 +34,22 @@ def perform_analysis(
     if not symbols:
         raise BadRequestError(f"market='{market}' 沒有可分析的標的(請在 config/watchlist.yaml 設定)")
 
-    model = model or get_settings().default_model
-    brief = market_service.build_market_brief(market, symbols, lookback_days, interval)
+    settings = get_settings()
+    model = model or settings.default_model
+    if model not in settings.allowed_models:
+        raise BadRequestError(
+            f"model '{model}' 不在允許清單:{', '.join(settings.allowed_models)}"
+        )
 
+    # Validate the strategy before the (slow) market-data fetch.
     try:
-        system_prompt = strategy_service.load_strategy(strategy)
+        system_prompt_file = strategy_service.strategy_path(strategy)
     except FileNotFoundError as e:
         raise NotFoundError(str(e)) from e
 
-    res = ai_service.analyze(system_prompt, _build_user_prompt(market, brief), model)
+    brief = market_service.build_market_brief(market, symbols, lookback_days, interval)
+
+    res = ai_service.analyze(system_prompt_file, _build_user_prompt(market, brief), model)
 
     new_id = analysis_repository.save(
         market=market,

@@ -28,3 +28,10 @@ If no docs are affected, briefly say why.
   using the existing Claude Code login — no API key, no per-call billing.
 - Feed only the computed market brief to the model and require it to reason on the
   provided data (anti-hallucination). `cost_usd` is a reference figure only.
+- The strategy prompt is passed via `--system-prompt-file <path>`, not inlined as a CLI
+  arg; `strategy_service.strategy_path(name)` resolves the prompt file path.
+- The subprocess `cwd` is pinned to the system temp dir (`tempfile.gettempdir()`): `claude -p`
+  walks up from `cwd` looking for a `CLAUDE.md` to inject as context, so a cwd inside the repo
+  would leak this dev guide into every analysis (confirmed) — running outside avoids it.
+- A missing/failing/timed-out `claude` CLI raises `UpstreamError` (HTTP 502); the message
+  (with a stderr summary) reaches the frontend via the unified `ApiResponse.message`.

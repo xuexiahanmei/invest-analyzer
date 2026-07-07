@@ -38,6 +38,13 @@ class BadRequestError(AppError):
     code = "BAD_REQUEST"
 
 
+class UpstreamError(AppError):
+    """The claude CLI (AI backend) failed or timed out."""
+
+    status_code = 502
+    code = "UPSTREAM_ERROR"
+
+
 def _json(status_code: int, message: str, code: str, details: str | None) -> JSONResponse:
     payload = ApiResponse.fail(message=message, code=code, details=details)
     return JSONResponse(status_code=status_code, content=payload.model_dump(mode="json"))
