@@ -22,11 +22,15 @@ for _stream in (sys.stdout, sys.stderr):
         pass
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+log = logging.getLogger("invest.main")
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     analysis_repository.init_db()
+    stale_count = analysis_repository.fail_stale_running()
+    if stale_count > 0:
+        log.info("Marked %d stale 'running' analyses as failed on startup", stale_count)
     sched.start()
     yield
     if sched.scheduler.running:

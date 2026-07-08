@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { analysisService, metaService } from '@/services'
 import { ControlPanel, HistoryList, JobsPanel, ResultView } from '@/features/analysis'
 import type {
@@ -19,6 +19,17 @@ export default function Dashboard() {
   const [activeId, setActiveId] = useState<number | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+
+  // Mirrors activeId for the long-lived pollUntilDone continuation below, whose
+  // closure would otherwise only see the value from when runAnalyze started.
+  const activeIdRef = useRef<number | null>(null)
+  useEffect(() => {
+    activeIdRef.current = activeId
+  }, [activeId])
+
+  // Tracks the in-flight poll so a fresh run can cancel a stale one.
+  const pollControllerRef = useRef<AbortController | null>(null)
+  useEffect(() => () => pollControllerRef.current?.abort(), [])
 
   const refreshSidebar = useCallback(async () => {
     try {
@@ -44,25 +55,47 @@ export default function Dashboard() {
   }, [refreshSidebar])
 
   const runAnalyze = async (body: AnalyzeRequest) => {
+    // A fresh run supersedes whatever poll is still going from a previous click.
+    pollControllerRef.current?.abort()
+    const controller = new AbortController()
+    pollControllerRef.current = controller
+    const isCurrent = () => pollControllerRef.current === controller
+
     setLoading(true)
     setError('')
     try {
       const res = await analysisService.analyze(body)
-      setResultMd(res.result)
-      setMeta({
-        id: res.id,
-        market: res.market,
-        strategy: res.strategy,
-        model: res.model,
-        symbols: res.symbols,
-        cost_usd: res.cost_usd,
-      })
-      setActiveId(res.id)
+      setActiveId(res.id) // select the new running row so its result lands here
+      await refreshSidebar() // history shows the new "running" row right away
+
+      const done = await analysisService.pollUntilDone(res.id, { signal: controller.signal })
+      if (!isCurrent()) return // superseded by a newer run while polling
+
+      // Only overwrite the main panel if the user hasn't since opened another
+      // history item; the sidebar refresh below always happens regardless.
+      if (activeIdRef.current === done.id) {
+        if (done.status === 'failed') {
+          setError(done.error ?? '分析失敗')
+        } else {
+          setResultMd(done.result)
+          setMeta({
+            id: done.id,
+            market: done.market,
+            strategy: done.strategy,
+            model: done.model,
+            symbols: done.symbols,
+            cost_usd: done.cost_usd,
+            status: done.status,
+          })
+          setActiveId(done.id)
+        }
+      }
       await refreshSidebar()
     } catch (e) {
+      if (!isCurrent()) return // stale run (cancelled or late failure); ignore
       setError(e instanceof Error ? e.message : String(e))
     } finally {
-      setLoading(false)
+      if (isCurrent()) setLoading(false)
     }
   }
 
@@ -78,6 +111,7 @@ export default function Dashboard() {
         model: d.model,
         symbols: d.symbols,
         cost_usd: d.cost_usd,
+        status: d.status,
       })
       setActiveId(id)
     } catch (e) {

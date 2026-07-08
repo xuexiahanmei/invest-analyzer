@@ -34,7 +34,9 @@ src/
 ### HTTP 請求
 
 統一透過 `utils/request.ts`:自動拆 `ApiResponse` 信封(回傳 `data`,`success=false`
-時 throw),支援 timeout(分析用 200s)。
+時 throw),支援 timeout。`POST /api/analyze` 改為 202 立即回應(`status: "running"`),
+實際結果改由 `analysisService.pollUntilDone()` 以 2.5s 間隔輪詢 `GET /api/analyses/{id}`,
+最長輪詢 240s(對齊後端逾時並留緩衝)。
 
 ```typescript
 import { get, post } from '@/utils/request'

@@ -22,7 +22,7 @@ scheduler = BackgroundScheduler()
 def _run(name: str, market: str, strategy: str, model: str | None, trigger: str) -> None:
     try:
         log.info("Running scheduled analysis: %s (%s/%s)", name, market, strategy)
-        result = analysis_service.perform_analysis(
+        result = analysis_service.run_blocking(
             market=market, strategy=strategy, model=model, trigger=trigger
         )
         log.info("Done %s -> analysis id=%s", name, result.id)

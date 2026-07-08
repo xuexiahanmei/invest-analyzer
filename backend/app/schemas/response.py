@@ -15,6 +15,8 @@ class AnalysisResponse(BaseModel):
     cost_usd: Optional[float] = None
     trigger: str
     result: str
+    status: str
+    error: Optional[str] = None
 
 
 class AnalysisListItem(BaseModel):
@@ -26,6 +28,7 @@ class AnalysisListItem(BaseModel):
     model: str
     cost_usd: Optional[float] = None
     trigger: str
+    status: str
 
 
 class JobInfo(BaseModel):

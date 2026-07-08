@@ -24,6 +24,11 @@ export function ResultView({
         <>
           {meta && (
             <div className="mb-4 flex flex-wrap gap-2 text-xs">
+              {meta.status === 'failed' && (
+                <span className="rounded-full border border-red-800 bg-red-950/50 px-2.5 py-0.5 text-red-300">
+                  失敗
+                </span>
+              )}
               <Badge>{meta.market}</Badge>
               <Badge>{meta.strategy}</Badge>
               <Badge>模型 {meta.model}</Badge>

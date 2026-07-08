@@ -16,6 +16,8 @@ export interface AnalyzeRequest {
   interval?: string
 }
 
+export type AnalysisStatus = 'running' | 'succeeded' | 'failed'
+
 export interface AnalysisResult {
   id: number
   market: string
@@ -25,6 +27,8 @@ export interface AnalysisResult {
   cost_usd: number | null
   trigger: string
   result: string
+  status: AnalysisStatus
+  error: string | null
 }
 
 export interface AnalysisListItem {
@@ -36,6 +40,7 @@ export interface AnalysisListItem {
   model: string
   cost_usd: number | null
   trigger: string
+  status: AnalysisStatus
 }
 
 export interface JobInfo {
@@ -57,4 +62,5 @@ export interface ResultMeta {
   symbols: string[]
   cost_usd: number | null
   created_at?: string
+  status?: AnalysisStatus
 }

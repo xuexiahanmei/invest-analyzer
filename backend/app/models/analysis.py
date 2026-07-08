@@ -16,3 +16,5 @@ class Analysis:
     result: str
     cost_usd: Optional[float]
     trigger: str
+    status: str
+    error: Optional[str] = None

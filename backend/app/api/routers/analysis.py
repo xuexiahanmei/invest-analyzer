@@ -13,10 +13,10 @@ from app.services import analysis_service
 router = APIRouter()
 
 
-@router.post("/analyze")
+@router.post("/analyze", status_code=202)
 def analyze(req: AnalyzeRequest) -> ApiResponse[AnalysisResponse]:
-    """Run one analysis now (synchronous; returns when claude finishes)."""
-    result = analysis_service.perform_analysis(
+    """Start one analysis in the background; poll GET /analyses/{id} for the result."""
+    result = analysis_service.start_analysis(
         market=req.market,
         strategy=req.strategy,
         model=req.model,
@@ -25,7 +25,7 @@ def analyze(req: AnalyzeRequest) -> ApiResponse[AnalysisResponse]:
         interval=req.interval,
         trigger="manual",
     )
-    return ApiResponse.ok(result, message="分析完成")
+    return ApiResponse.ok(result, message="分析已開始")
 
 
 @router.get("/analyses")
@@ -49,5 +49,7 @@ def get_analysis(analysis_id: int) -> ApiResponse[AnalysisResponse]:
         cost_usd=row.cost_usd,
         trigger=row.trigger,
         result=row.result,
+        status=row.status,
+        error=row.error,
     )
     return ApiResponse.ok(resp)

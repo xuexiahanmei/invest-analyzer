@@ -54,6 +54,14 @@ npm run dev
 - API 文件(Swagger):http://127.0.0.1:8000/docs
 - 前端開發時透過 Vite proxy 將 `/api` 轉發到後端(同源,免 CORS)。
 
+**跑後端測試:**
+
+```powershell
+cd backend
+.\.venv\Scripts\pip install -r requirements-dev.txt
+.\.venv\Scripts\pytest
+```
+
 ## 文件
 
 - [系統總覽](docs/architecture/system-overview.md)
