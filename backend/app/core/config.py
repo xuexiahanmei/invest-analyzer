@@ -33,6 +33,13 @@ class Settings(BaseSettings):
     # Database (relative paths resolve under backend/)
     db_path: str = "data/analyses.db"
 
+    # Market data provider: yfinance | alpaca | fmp
+    data_provider: str = "yfinance"
+    alpaca_api_key: str = ""
+    alpaca_secret_key: str = ""
+    alpaca_feed: str = "iex"  # free accounts only get the "iex" feed
+    fmp_api_key: str = ""
+
     model_config = SettingsConfigDict(
         env_file=PROJECT_ROOT / ".env",
         env_file_encoding="utf-8",

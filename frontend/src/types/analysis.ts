@@ -1,3 +1,11 @@
+/** One selectable market-data backend, as advertised by the API root. */
+export interface DataProviderInfo {
+  name: string
+  label: string
+  ready: boolean
+  markets: string[]
+}
+
 export interface RootInfo {
   app: string
   version: string
@@ -5,6 +13,8 @@ export interface RootInfo {
   allowed_models: string[]
   strategies: string[]
   markets: string[]
+  data_providers: DataProviderInfo[]
+  default_data_provider: string
 }
 
 export interface AnalyzeRequest {
@@ -14,6 +24,7 @@ export interface AnalyzeRequest {
   symbols?: string[]
   lookback_days?: number
   interval?: string
+  data_source?: string
 }
 
 export type AnalysisStatus = 'running' | 'succeeded' | 'failed'
@@ -29,6 +40,7 @@ export interface AnalysisResult {
   result: string
   status: AnalysisStatus
   error: string | null
+  data_source: string
 }
 
 export interface AnalysisListItem {
@@ -41,6 +53,7 @@ export interface AnalysisListItem {
   cost_usd: number | null
   trigger: string
   status: AnalysisStatus
+  data_source: string
 }
 
 export interface JobInfo {
@@ -63,4 +76,5 @@ export interface ResultMeta {
   cost_usd: number | null
   created_at?: string
   status?: AnalysisStatus
+  data_source?: string
 }

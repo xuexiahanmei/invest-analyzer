@@ -19,11 +19,14 @@ log = logging.getLogger("invest.scheduler")
 scheduler = BackgroundScheduler()
 
 
-def _run(name: str, market: str, strategy: str, model: str | None, trigger: str) -> None:
+def _run(
+    name: str, market: str, strategy: str, model: str | None, trigger: str,
+    data_source: str | None = None,
+) -> None:
     try:
         log.info("Running scheduled analysis: %s (%s/%s)", name, market, strategy)
         result = analysis_service.run_blocking(
-            market=market, strategy=strategy, model=model, trigger=trigger
+            market=market, strategy=strategy, model=model, trigger=trigger, data_source=data_source,
         )
         log.info("Done %s -> analysis id=%s", name, result.id)
     except Exception as e:  # noqa: BLE001
@@ -59,7 +62,8 @@ def load_schedule() -> list[str]:
         scheduler.add_job(
             _run, trig, id=name, replace_existing=True,
             kwargs=dict(name=name, market=job["market"], strategy=job["strategy"],
-                        model=job.get("model"), trigger="schedule"),
+                        model=job.get("model"), trigger="schedule",
+                        data_source=job.get("data_source")),
         )
         added.append(name)
 
@@ -77,7 +81,8 @@ def load_schedule() -> list[str]:
         scheduler.add_job(
             _run, DateTrigger(run_date=when), id=name, replace_existing=True,
             kwargs=dict(name=name, market=ev["market"], strategy=ev["strategy"],
-                        model=ev.get("model"), trigger="event"),
+                        model=ev.get("model"), trigger="event",
+                        data_source=ev.get("data_source")),
         )
         added.append(name)
 

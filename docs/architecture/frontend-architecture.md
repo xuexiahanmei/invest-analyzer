@@ -48,6 +48,12 @@ const data = await get<StrategyList>('/api/strategies')
 每個後端領域對應一個 service(`services/analysisService.ts`、`metaService.ts`),
 頁面只呼叫 service,不直接碰 `request`。
 
+### 資料來源切換
+
+`ControlPanel` 在「模型」旁提供「資料來源」下拉,選項來自 `RootInfo.data_providers`
+(未選 = 走後端 `default_data_provider`);`ready === false`(未設金鑰)或
+`markets` 不含目前選定市場的選項會反灰,並隨市場切換即時重新計算。
+
 ### 路徑別名 / Proxy
 
 - `@` → `src`(`vite.config.ts` + `tsconfig.app.json` 的 `paths`)。

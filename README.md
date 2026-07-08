@@ -11,7 +11,7 @@
 | ---- | ---- |
 | 前端 | React 19 + TypeScript + Vite + Tailwind CSS |
 | 後端 | FastAPI + Python 3.12 + APScheduler + SQLite |
-| 資料 | yfinance(階段一)|
+| 資料 | yfinance(預設)/ Alpaca / FMP,可切換 |
 | AI   | 本地 `claude -p`(headless)|
 
 ## 目錄結構
@@ -28,7 +28,9 @@ invest-analyzer/
 
 ## 快速開始
 
-先複製環境變數:`cp .env.example .env`(全部留預設即可在本機跑)。
+先複製環境變數:`cp .env.example .env`(全部留預設即可在本機跑)。若要切換資料
+來源,設定 `.env` 的 `DATA_PROVIDER`(`yfinance` / `alpaca` / `fmp`)及對應金鑰
+(`ALPACA_API_KEY`/`ALPACA_SECRET_KEY`/`FMP_API_KEY`)。
 
 **一鍵啟動(開兩個視窗):**
 

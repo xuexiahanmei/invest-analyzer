@@ -24,18 +24,31 @@ export function ControlPanel({
   const markets = info?.markets ?? ['us', 'crypto', 'tw']
   const strategies = info?.strategies ?? ['trend_following']
   const models = info?.allowed_models ?? ['opus', 'sonnet', 'haiku']
+  const dataProviders = info?.data_providers ?? []
 
   const [market, setMarket] = useState('us')
   const [strategy, setStrategy] = useState('trend_following')
   const [model, setModel] = useState('') // empty = backend default
+  const [dataSource, setDataSource] = useState('') // empty = backend default
   const [symbols, setSymbols] = useState('')
   const [lookback, setLookback] = useState(120)
+
+  // Self-heal during render (not an Effect) when a market switch makes the
+  // selected provider unsupported: fall back to the backend default instead
+  // of silently submitting an unsupported provider/market combo. This can't
+  // cascade into a render loop because once dataSource becomes '', the find()
+  // below no longer matches and the guard turns false on the very next render.
+  const pickedProvider = dataSource ? dataProviders.find((p) => p.name === dataSource) : undefined
+  if (pickedProvider && !pickedProvider.markets.includes(market)) {
+    setDataSource('')
+  }
 
   const submit = () => {
     onRun({
       market,
       strategy,
       model: model || undefined,
+      data_source: dataSource || undefined,
       symbols: symbols.trim()
         ? symbols.split(',').map((s) => s.trim()).filter(Boolean)
         : undefined,
@@ -81,6 +94,29 @@ export function ControlPanel({
                 {m}
               </option>
             ))}
+          </select>
+        </label>
+
+        <label className="flex flex-col">
+          <span className={lblCls}>資料來源</span>
+          <select
+            className={selCls}
+            value={dataSource}
+            onChange={(e) => setDataSource(e.target.value)}
+          >
+            <option value="">預設（{info?.default_data_provider ?? 'yfinance'}）</option>
+            {dataProviders.map((p) => {
+              const unsupported = !p.markets.includes(market)
+              // Missing API key takes priority over market mismatch when both apply,
+              // since it's the more fundamental reason the option can't be used.
+              const suffix = !p.ready ? '（未設金鑰）' : unsupported ? '（不支援此市場）' : ''
+              return (
+                <option key={p.name} value={p.name} disabled={!p.ready || unsupported}>
+                  {p.label}
+                  {suffix}
+                </option>
+              )
+            })}
           </select>
         </label>
 

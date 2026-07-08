@@ -24,7 +24,7 @@ SQLite 存檔 ──► FastAPI(/api,統一 ApiResponse)──► React 儀表�
 | ---- | ---- |
 | 前端 | React 19 + TypeScript + Vite + Tailwind CSS 4 + React Router |
 | 後端 | FastAPI + Python 3.12 + APScheduler + SQLite |
-| 資料 | yfinance(階段一;階段二換 Finnhub / 交易所 API / FinMind) |
+| 資料 | yfinance(預設)/ Alpaca / FMP,可切換 |
 | AI   | 本地 `claude -p`(不需 API key) |
 
 ## Monorepo

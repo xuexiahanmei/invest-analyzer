@@ -24,6 +24,7 @@ def analyze(req: AnalyzeRequest) -> ApiResponse[AnalysisResponse]:
         lookback_days=req.lookback_days,
         interval=req.interval,
         trigger="manual",
+        data_source=req.data_source,
     )
     return ApiResponse.ok(result, message="分析已開始")
 
@@ -51,5 +52,6 @@ def get_analysis(analysis_id: int) -> ApiResponse[AnalysisResponse]:
         result=row.result,
         status=row.status,
         error=row.error,
+        data_source=row.data_source,
     )
     return ApiResponse.ok(resp)

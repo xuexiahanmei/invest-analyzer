@@ -32,6 +32,7 @@ export function ResultView({
               <Badge>{meta.market}</Badge>
               <Badge>{meta.strategy}</Badge>
               <Badge>模型 {meta.model}</Badge>
+              {meta.data_source && <Badge>來源 {meta.data_source}</Badge>}
               <Badge>{meta.symbols.join(', ')}</Badge>
               {meta.cost_usd != null && <Badge>參考成本 ${meta.cost_usd.toFixed(4)}</Badge>}
               {meta.id != null && <Badge>#{meta.id}</Badge>}

@@ -62,8 +62,11 @@ export function HistoryList({
                       <span className="text-slate-500">{it.model}</span>
                     </span>
                   </div>
-                  <div className="mt-0.5 truncate text-slate-500">
-                    {it.strategy} · {it.symbols}
+                  <div
+                    className="mt-0.5 truncate text-slate-500"
+                    title={`${it.strategy} · ${it.data_source} · ${it.symbols}`}
+                  >
+                    {it.strategy} · {it.data_source} · {it.symbols}
                   </div>
                   <div className="mt-0.5 text-slate-600">{formatTime(it.created_at)}</div>
                 </button>

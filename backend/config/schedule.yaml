@@ -5,6 +5,7 @@
 #    cron 格式 = "分 時 日 月 星期"   例:"30 16 * * mon-fri"
 #    未指定 timezone 時以本機時區為準,可對每筆 recurring 加 timezone:(IANA 名稱,例 America/New_York)
 #    model 可填 opus / sonnet / haiku(不填則用 settings.yaml 預設)
+#    data_source 可填 yfinance / alpaca / fmp(不填則用 .env 的 DATA_PROVIDER)
 #    enabled: false 可暫時停用某筆而不刪除
 # ═══════════════════════════════════════════════
 

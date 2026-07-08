@@ -3,8 +3,8 @@
 RSI is checked against hand-built monotonic / flat / mixed series so the
 expected shape is known analytically rather than by re-deriving pandas math
 in the test. summarize_symbol and build_market_brief are checked against
-manually constructed DataFrames; build_market_brief additionally
-monkeypatches fetch_all so no network call ever happens.
+manually constructed DataFrames; build_market_brief additionally takes a
+fake Provider (fetch_all() is a stub) so no network call ever happens.
 """
 from __future__ import annotations
 
@@ -80,21 +80,42 @@ def test_summarize_symbol_handles_all_nan_close():
 
 
 # ---------------------------------------------------------------------------
-# build_market_brief (fetch_all monkeypatched -- no network)
+# build_market_brief (fake Provider -- no network)
 # ---------------------------------------------------------------------------
 
-def test_build_market_brief_reports_missing_symbol(monkeypatch):
+class _FakeProvider:
+    """Stand-in for a real Provider: fetch_all() returns canned data."""
+
+    name = "fake"
+
+    def __init__(self, data):
+        self._data = data
+
+    def fetch_all(self, market, symbols, period_days, interval):
+        return self._data
+
+
+def test_build_market_brief_reports_missing_symbol():
     good_df = pd.DataFrame({"Close": [100.0 + i for i in range(60)]})
+    provider = _FakeProvider({"AAPL": good_df, "BADSYM": None})
 
-    def fake_fetch_all(symbols, period_days=120, interval="1d"):
-        return {"AAPL": good_df, "BADSYM": None}
-
-    monkeypatch.setattr(market_service, "fetch_all", fake_fetch_all)
-
-    brief = market_service.build_market_brief("us", ["AAPL", "BADSYM"], period_days=60, interval="1d")
+    brief = market_service.build_market_brief(
+        "us", ["AAPL", "BADSYM"], period_days=60, interval="1d", provider=provider
+    )
 
     assert "美股市場數據" in brief
     assert "### AAPL" in brief
     assert "抓不到資料" in brief
     # BADSYM must appear only in the missing-data note, not as its own data block.
     assert brief.index("BADSYM") > brief.index("抓不到資料")
+
+
+def test_build_market_brief_includes_provider_name_in_header():
+    good_df = pd.DataFrame({"Close": [100.0 + i for i in range(60)]})
+    provider = _FakeProvider({"AAPL": good_df})
+
+    brief = market_service.build_market_brief(
+        "us", ["AAPL"], period_days=60, interval="1d", provider=provider
+    )
+
+    assert "來源=fake" in brief

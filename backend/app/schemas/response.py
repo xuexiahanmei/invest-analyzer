@@ -17,6 +17,7 @@ class AnalysisResponse(BaseModel):
     result: str
     status: str
     error: Optional[str] = None
+    data_source: str
 
 
 class AnalysisListItem(BaseModel):
@@ -29,6 +30,7 @@ class AnalysisListItem(BaseModel):
     cost_usd: Optional[float] = None
     trigger: str
     status: str
+    data_source: str
 
 
 class JobInfo(BaseModel):
@@ -41,6 +43,13 @@ class StrategyList(BaseModel):
     strategies: list[str]
 
 
+class DataProviderInfo(BaseModel):
+    name: str
+    label: str
+    ready: bool
+    markets: list[str]
+
+
 class RootInfo(BaseModel):
     app: str
     version: str
@@ -48,3 +57,5 @@ class RootInfo(BaseModel):
     allowed_models: list[str]
     strategies: list[str]
     markets: list[str]
+    data_providers: list[DataProviderInfo]
+    default_data_provider: str

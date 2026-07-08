@@ -73,6 +73,62 @@ def test_too_many_symbols_returns_400(client):
 
 
 # ---------------------------------------------------------------------------
+# data_source validation: unknown name / missing key / unsupported market.
+# ---------------------------------------------------------------------------
+
+def test_unknown_data_source_returns_400_listing_available(client):
+    resp = client.post(
+        "/api/analyze",
+        json={"market": "us", "symbols": ["AAPL"], "data_source": "not-a-real-provider"},
+    )
+    assert resp.status_code == 400
+    body = resp.json()
+    assert body["error"]["code"] == "BAD_REQUEST"
+    assert "yfinance" in body["message"]
+    assert "alpaca" in body["message"]
+    assert "fmp" in body["message"]
+
+
+def test_alpaca_without_api_key_returns_400_naming_env_var(client, monkeypatch):
+    # Force empty keys regardless of the developer's real .env, so this test
+    # doesn't depend on Alpaca never being configured locally.
+    from app.core.config import Settings
+    from app.services.providers import alpaca_provider
+
+    monkeypatch.setattr(
+        alpaca_provider, "get_settings",
+        lambda: Settings(alpaca_api_key="", alpaca_secret_key=""),
+    )
+
+    resp = client.post(
+        "/api/analyze",
+        json={"market": "us", "symbols": ["AAPL"], "data_source": "alpaca"},
+    )
+    assert resp.status_code == 400
+    body = resp.json()
+    assert body["error"]["code"] == "BAD_REQUEST"
+    assert "ALPACA_API_KEY" in body["message"]
+
+
+def test_alpaca_unsupported_market_returns_400(client, monkeypatch):
+    # is_ready is checked before market support (see analysis_service._resolve_provider),
+    # so it must be faked here to reach the market-support check: Alpaca does not
+    # support "tw".
+    from app.services import providers
+
+    monkeypatch.setattr(providers.PROVIDERS["alpaca"], "is_ready", lambda: True)
+
+    resp = client.post(
+        "/api/analyze",
+        json={"market": "tw", "symbols": ["2330.TW"], "data_source": "alpaca"},
+    )
+    assert resp.status_code == 400
+    body = resp.json()
+    assert body["error"]["code"] == "BAD_REQUEST"
+    assert "不支援" in body["message"]
+
+
+# ---------------------------------------------------------------------------
 # Async flow: 202 + running -> poll -> succeeded / failed.
 # ---------------------------------------------------------------------------
 

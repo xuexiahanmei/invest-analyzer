@@ -20,7 +20,8 @@ CREATE TABLE IF NOT EXISTS analyses (
     cost_usd   REAL,
     trigger    TEXT NOT NULL,
     status     TEXT NOT NULL DEFAULT 'succeeded',
-    error      TEXT
+    error      TEXT,
+    data_source TEXT NOT NULL DEFAULT 'yfinance'
 );
 """
 
@@ -56,9 +57,13 @@ def init_db() -> None:
             conn.execute("ALTER TABLE analyses ADD COLUMN status TEXT NOT NULL DEFAULT 'succeeded'")
         if "error" not in cols:
             conn.execute("ALTER TABLE analyses ADD COLUMN error TEXT")
+        if "data_source" not in cols:
+            conn.execute(
+                "ALTER TABLE analyses ADD COLUMN data_source TEXT NOT NULL DEFAULT 'yfinance'"
+            )
 
 
-def create_running(market, symbols, strategy, model, trigger) -> int:
+def create_running(market, symbols, strategy, model, trigger, data_source: str = "yfinance") -> int:
     """Insert a new analysis row in the 'running' state and return its id.
 
     result/cost_usd/error start empty; the background execution (or the
@@ -68,11 +73,11 @@ def create_running(market, symbols, strategy, model, trigger) -> int:
     with closing(_conn()) as conn, conn:  # closing -> close; conn -> transaction
         cur = conn.execute(
             """INSERT INTO analyses
-               (created_at, market, symbols, strategy, model, result, cost_usd, trigger, status, error)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+               (created_at, market, symbols, strategy, model, result, cost_usd, trigger, status, error, data_source)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (
                 datetime.now(timezone.utc).isoformat(timespec="seconds"),
-                market, syms, strategy, model, "", None, trigger, "running", None,
+                market, syms, strategy, model, "", None, trigger, "running", None, data_source,
             ),
         )
         return int(cur.lastrowid)
@@ -115,7 +120,7 @@ def list_recent(limit: int = 50) -> list[dict]:
     """Return recent analyses for list views, without the (often multi-KB) result."""
     with closing(_conn()) as conn:
         rows = conn.execute(
-            """SELECT id, created_at, market, symbols, strategy, model, cost_usd, trigger, status
+            """SELECT id, created_at, market, symbols, strategy, model, cost_usd, trigger, status, data_source
                FROM analyses ORDER BY id DESC LIMIT ?""",
             (limit,),
         ).fetchall()

@@ -18,3 +18,4 @@ class Analysis:
     trigger: str
     status: str
     error: Optional[str] = None
+    data_source: str = "yfinance"

@@ -6,6 +6,7 @@
 backend/app/
 ├── api/routers/      # controller:REST 端點(meta / analysis / jobs)
 ├── services/         # 業務邏輯:analysis(編排)/ market / strategy / ai(claude -p)
+│   └── providers/    # 可切換資料來源:yfinance / alpaca / fmp(見下方一節)
 ├── repositories/     # 資料存取:analysis_repository(SQLite)
 ├── models/           # entity:Analysis(dataclass)
 ├── schemas/          # DTO:request / response / common(ApiResponse, PageResponse)
@@ -71,10 +72,49 @@ backend/app/
 
 `analyses` 表新增 `status`(`running` / `succeeded` / `failed`)與 `error` 兩欄;`init_db()` 會用 `PRAGMA table_info` 偵測舊資料庫並自動 `ALTER TABLE` 補欄位(舊資料視為 `succeeded`)。伺服器啟動時(`main.py` lifespan)會呼叫 `fail_stale_running()`,把上次異常關閉時遺留的 `running` 列清成 `failed`,避免前端永遠看到轉圈。
 
+## 資料來源(Providers)
+
+`services/providers/` 是可切換的市場數據後端:`yfinance`(預設,免金鑰)、
+`alpaca`(需金鑰,美股+加密)、`fmp`(需金鑰,美股+加密)。三者都實作
+`providers/base.py` 的 `Provider`(ABC):
+
+- 類別屬性:`name`、`label`(顯示名,可含中文)、`supported_markets`、
+  `supported_intervals`。
+- `is_ready() -> bool`:金鑰是否已設定(yfinance 恆 `True`)。
+- `fetch_all(market, symbols, period_days, interval) -> dict[str, DataFrame | None]`:
+  回傳一律標準化為 `Open/High/Low/Close/Volume` 欄位、依時間遞增排序;單一標的
+  抓不到資料以 `None` 表示,不影響同批次其他標的。
+
+`providers/__init__.py` 維護 `PROVIDERS` registry,提供 `get_provider(name)`
+(未知名稱回傳 `None`)與 `providers_info()`(給 `GET /api/` 用)。
+`market_service.build_market_brief(..., provider=...)` 只呼叫
+`provider.fetch_all(...)`,不知道背後是哪個來源;brief 標題行會標註
+`來源={provider.name}`。
+
+`analysis_service._resolve_provider` 依序驗證(全部失敗回 400
+`BadRequestError`,訊息可讀):
+
+1. 來源名稱是否存在(未知則列出可用來源)。
+2. 來源是否就緒(`is_ready()`;未設金鑰則指出對應 `.env` 欄位,如
+   `ALPACA_API_KEY`/`ALPACA_SECRET_KEY`、`FMP_API_KEY`)。
+3. 來源是否支援該市場(列出支援市場)。
+4. 來源是否支援該 interval(列出支援值)。
+
+對應的請求/回應欄位:
+
+- `POST /api/analyze` 新增選填欄位 `data_source`(不填則用 `.env` 的
+  `DATA_PROVIDER`);`AnalysisResponse` / `AnalysisListItem` 都會回傳實際解析
+  後使用的 `data_source`。
+- `GET /api/` 的 `RootInfo` 新增 `data_providers`(每個來源的
+  `name`/`label`/`ready`/`markets`)與 `default_data_provider`。
+- `schedule.yaml` 每筆 job 可選填 `data_source`,不填則同樣落回
+  `.env` 的 `DATA_PROVIDER`。
+
 ## 設定
 
 - 環境變數讀根目錄 `.env`(pydantic-settings):`CLAUDE_COMMAND`、`DEFAULT_MODEL`、
-  `ANALYSIS_TIMEOUT`、`API_HOST/API_PORT`、`DB_PATH`。
+  `ANALYSIS_TIMEOUT`、`API_HOST/API_PORT`、`DB_PATH`、`DATA_PROVIDER`、
+  `ALPACA_API_KEY`/`ALPACA_SECRET_KEY`/`ALPACA_FEED`、`FMP_API_KEY`。
 - 領域 YAML 在 `backend/config/`:`watchlist.yaml`、`schedule.yaml`。
 - 策略 prompt 在 `backend/prompts/*.md`。
 

@@ -1,9 +1,9 @@
-"""Market data: fetch US / crypto / TW via yfinance, compute basic indicators,
-and format a compact text brief.
+"""Market data: compute basic indicators from provider OHLCV data and format
+a compact text brief.
 
-Symbols for a market are fetched in a single batched yfinance call instead of
-one request per symbol, which is significantly faster once the watchlist has
-more than a couple of tickers.
+Fetching itself is delegated to a pluggable `services.providers.Provider`
+(yfinance / Alpaca / FMP) chosen by the caller; this module only knows how
+to turn a DataFrame into indicators and text, not how to fetch one.
 
 The brief is fed verbatim to the AI so the model reasons only on provided data
 instead of recalling prices from memory.
@@ -11,7 +11,8 @@ instead of recalling prices from memory.
 from __future__ import annotations
 
 import pandas as pd
-import yfinance as yf
+
+from app.services.providers.base import Provider
 
 MARKET_LABELS = {"us": "美股", "crypto": "加密貨幣", "tw": "台股"}
 
@@ -23,63 +24,6 @@ def _rsi(series: pd.Series, period: int = 14) -> pd.Series:
     rsi = 100 - 100 / (1 + gain / loss)
     # All-gain window: loss == 0 makes rs undefined/inf; RSI is 100 by definition.
     return rsi.mask((loss == 0) & (gain > 0), 100.0)
-
-
-def _has_close_data(df: pd.DataFrame | None) -> bool:
-    """A per-symbol slice is usable only if it exists and has a real Close."""
-    return (
-        df is not None
-        and not df.empty
-        and "Close" in df.columns
-        and not df["Close"].dropna().empty
-    )
-
-
-def fetch_all(
-    symbols: list[str], period_days: int = 120, interval: str = "1d"
-) -> dict[str, pd.DataFrame | None]:
-    """Fetch OHLCV for every symbol in one batched yfinance call, then split per symbol.
-
-    A single request for the whole watchlist is much faster than downloading
-    each symbol one at a time. yfinance's return shape depends on how many
-    tickers were requested: multiple tickers come back with MultiIndex
-    columns (level 0 = ticker), while a single ticker may come back with
-    flat columns. Both shapes are normalized here so callers always get a
-    plain per-symbol DataFrame.
-
-    A symbol that's missing from the response, empty, or has an all-NaN
-    Close column maps to None instead of failing the whole batch — e.g. a
-    mistyped ticker shouldn't prevent the rest of the watchlist from being
-    analyzed.
-    """
-    if not symbols:
-        return {}
-
-    data = yf.download(
-        symbols,
-        period=f"{period_days}d",
-        interval=interval,
-        auto_adjust=True,
-        progress=False,
-        group_by="ticker",
-        threads=True,
-    )
-
-    if data is None or data.empty:
-        return {sym: None for sym in symbols}
-
-    is_multi = isinstance(data.columns, pd.MultiIndex)
-    tickers_present = set(data.columns.get_level_values(0)) if is_multi else set()
-
-    result: dict[str, pd.DataFrame | None] = {}
-    for sym in symbols:
-        if is_multi:
-            sub = data[sym] if sym in tickers_present else None
-        else:
-            # Flat columns only happen when a single ticker was requested.
-            sub = data if len(symbols) == 1 else None
-        result[sym] = sub if _has_close_data(sub) else None
-    return result
 
 
 def _fmt(x) -> str:
@@ -125,12 +69,19 @@ def summarize_symbol(symbol: str, df: pd.DataFrame) -> str:
 
 
 def build_market_brief(
-    market: str, symbols: list[str], period_days: int = 120, interval: str = "1d"
+    market: str,
+    symbols: list[str],
+    period_days: int = 120,
+    interval: str = "1d",
+    *,
+    provider: Provider,
 ) -> str:
     label = MARKET_LABELS.get(market, market)
-    blocks = [f"# {label}市場數據（interval={interval}，近 {period_days} 日）\n"]
+    blocks = [
+        f"# {label}市場數據（來源={provider.name}，interval={interval}，近 {period_days} 日）\n"
+    ]
     missing: list[str] = []
-    data = fetch_all(symbols, period_days, interval)
+    data = provider.fetch_all(market, symbols, period_days, interval)
     for sym in symbols:
         df = data.get(sym)
         if df is None:

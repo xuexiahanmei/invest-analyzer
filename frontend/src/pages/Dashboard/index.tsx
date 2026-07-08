@@ -86,6 +86,7 @@ export default function Dashboard() {
             symbols: done.symbols,
             cost_usd: done.cost_usd,
             status: done.status,
+            data_source: done.data_source,
           })
           setActiveId(done.id)
         }
@@ -112,6 +113,7 @@ export default function Dashboard() {
         symbols: d.symbols,
         cost_usd: d.cost_usd,
         status: d.status,
+        data_source: d.data_source,
       })
       setActiveId(id)
     } catch (e) {
