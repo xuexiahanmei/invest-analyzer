@@ -4,10 +4,10 @@
 
 ```
 backend/app/
-├── api/routers/      # controller:REST 端點(meta / analysis / jobs)
-├── services/         # 業務邏輯:analysis(編排)/ market / strategy / ai(claude -p)
+├── api/routers/      # controller:REST 端點(meta / analysis / jobs / portfolio)
+├── services/         # 業務邏輯:analysis(編排)/ market / strategy / ai(claude -p)/ portfolio(模擬倉)
 │   └── providers/    # 可切換資料來源:yfinance / alpaca / fmp(見下方一節)
-├── repositories/     # 資料存取:analysis_repository(SQLite)
+├── repositories/     # 資料存取:analysis_repository / portfolio_repository(SQLite)
 ├── models/           # entity:Analysis(dataclass)
 ├── schemas/          # DTO:request / response / common(ApiResponse, PageResponse)
 ├── core/             # config(設定)+ scheduler(APScheduler)
@@ -65,6 +65,10 @@ backend/app/
 | GET | `/api/analyses/{id}` | 單筆完整內容 |
 | GET | `/api/jobs` | 排程工作與下次執行時間 |
 | POST | `/api/jobs/reload` | 重新載入 schedule.yaml |
+| POST | `/api/portfolio/import` | 匯入模擬倉部位(重複 source+symbol+entry_date 跳過) |
+| POST | `/api/portfolio/refresh` | 抓最新行情、結算停損、更新市值(回傳快照含 refreshed_at) |
+| GET | `/api/portfolio` | 模擬倉快照(summary + positions + refreshed_at) |
+| DELETE | `/api/portfolio/{position_id}` | 刪除部位(不存在回 404) |
 
 `POST /api/analyze` 會驗證輸入:`model` 需在 `settings.allowed_models` 內(否則 400)、`interval` 限定白名單 `1m/2m/5m/15m/30m/60m/90m/1h/1d/5d/1wk/1mo`、`symbols` 至多 20 檔。所有驗證都在建立任何資料列**之前**執行,失敗不會留下殭屍紀錄。
 
@@ -110,6 +114,16 @@ backend/app/
 - `schedule.yaml` 每筆 job 可選填 `data_source`,不填則同樣落回
   `.env` 的 `DATA_PROVIDER`。
 
+## 模擬倉(Paper Portfolio)
+
+`portfolio_repository`(SQLite `positions` 表)+ `portfolio_service` + `/api/portfolio*` 端點,用來追蹤各訊號來源的模擬績效。規則:
+
+- 進場以 entry_date 收盤價計;缺 entry_price 時 refresh 會從日 K 補(當日無資料則順延至下一交易日收盤,實際日期寫回 entry_date 並在 note 附註)。
+- entry_date **之後**任一交易日最低 ≤ invalid 即停損(`status='stopped'`、`exit_price=invalid`;同日又觸 confirm 也從嚴計停損);任一日最高 ≥ confirm 僅標記 `confirm_touched`,不出場。invalid 為 null 的部位永不停損。
+- 每部位以同窗口 SPY 報酬為基準(`spy_entry`/`spy_exit`;停損部位的 SPY 窗口凍結在 exit_date),summary 回傳等權 `avg_return_pct`、`win_rate_pct`、`avg_spy_return_pct`、`vs_spy_pp` 與 `by_source` 分組統計。
+
+refresh 的行情來源沿用 `.env` 的 `DATA_PROVIDER`(依 market 分組各抓一次日 K,SPY 併入 us 批次);單一標的抓不到資料只跳過該部位,不影響整批。
+
 ## 設定
 
 - 環境變數讀根目錄 `.env`(pydantic-settings):`CLAUDE_COMMAND`、`DEFAULT_MODEL`、
@@ -127,5 +141,6 @@ cron 類型可為每筆設定 `timezone`(IANA 名稱),未設定則用本機時�
 ## 測試
 
 測試位於 `backend/tests`(pytest),涵蓋 repository 的 schema migration / CRUD、
-market_service 的指標計算(離線,不連網),以及 API 的驗證錯誤與非同步
-啟動→輪詢流程(monkeypatch 掉 AI 與市場資料,不呼叫真的 claude CLI 或 yfinance)。
+market_service 的指標計算(離線,不連網),API 的驗證錯誤與非同步
+啟動→輪詢流程,以及模擬倉的匯入/停損結算/summary 計算(monkeypatch 掉 AI 與
+市場資料,不呼叫真的 claude CLI 或 yfinance)。

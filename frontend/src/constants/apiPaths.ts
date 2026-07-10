@@ -9,4 +9,8 @@ export const API_PATHS = {
 
   JOBS: '/api/jobs',
   JOBS_RELOAD: '/api/jobs/reload',
+
+  PORTFOLIO: '/api/portfolio',
+  PORTFOLIO_REFRESH: '/api/portfolio/refresh',
+  PORTFOLIO_BY_ID: (id: number) => `/api/portfolio/${id}`,
 } as const

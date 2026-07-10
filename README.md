@@ -1,7 +1,8 @@
 # invest-analyzer
 
 定時抓取**美股 / 加密貨幣 / 台股**資料,套上不同策略的 system prompt,透過本地
-**`claude -p`** 進行 AI 分析,並用 React 儀表板呈現。
+**`claude -p`** 進行 AI 分析,並用 React 儀表板呈現。另內建**模擬倉(paper
+portfolio)**:匯入訊號部位後以日 K 自動結算停損、計算報酬,並與同窗口 SPY 基準比較。
 
 > 走你現有的 Claude Code 登入(`claude -p`),**不需要 API key、也不另外計費**。
 

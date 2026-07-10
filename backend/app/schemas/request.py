@@ -18,3 +18,25 @@ class AnalyzeRequest(BaseModel):
     data_source: Optional[str] = Field(
         None, description="yfinance | alpaca | fmp; defaults to settings.DATA_PROVIDER"
     )
+
+
+class PositionIn(BaseModel):
+    """One paper-portfolio position to import.
+
+    Domain validation (non-empty source/symbol, market whitelist, strict
+    YYYY-MM-DD entry_date) lives in portfolio_service so failures come back
+    as 400 BAD_REQUEST with a readable message.
+    """
+
+    source: str = Field(..., description="signal source, e.g. a channel/analyst name")
+    symbol: str = Field(..., description="ticker, e.g. AAPL / BTC-USD / 2330.TW")
+    market: str = Field("us", description="us | crypto | tw")
+    entry_date: str = Field(..., description="YYYY-MM-DD")
+    entry_price: Optional[float] = Field(None, description="filled from daily close on refresh if omitted")
+    confirm: Optional[float] = Field(None, description="confirm level (mark-only)")
+    invalid: Optional[float] = Field(None, description="stop-loss level; never stops if omitted")
+    note: Optional[str] = None
+
+
+class ImportPositionsRequest(BaseModel):
+    positions: list[PositionIn]

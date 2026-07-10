@@ -17,17 +17,29 @@
 src/
 ├── components/        # 共用元件(Badge, Loading)+ index.ts
 ├── features/
-│   └── analysis/      # 分析功能:ControlPanel / ResultView / HistoryList / JobsPanel
+│   ├── analysis/      # 分析功能:ControlPanel / ResultView / HistoryList / JobsPanel
+│   └── portfolio/     # 模擬倉:SummaryCards / SourceTable / PositionsTable
 ├── pages/
-│   └── Dashboard/     # 組合 analysis feature 的頁面
+│   ├── Dashboard/     # 組合 analysis feature 的頁面
+│   └── Portfolio/     # 組合 portfolio feature 的頁面
 ├── layouts/
-│   └── MainLayout     # 頁首 + Outlet
+│   └── MainLayout     # 頁首 + 導覽列(NavLink)+ Outlet
 ├── router/            # createBrowserRouter 路由設定
-├── services/          # API service 層:analysisService / metaService
+├── services/          # API service 層:analysisService / metaService / portfolioService
 ├── constants/         # apiPaths
-├── types/             # analysis / page 型別
-└── utils/             # request(fetch 封裝)
+├── types/             # analysis / portfolio / page 型別
+└── utils/             # request(fetch 封裝)/ format(數字與時間格式)
 ```
+
+## 頁面與路由
+
+- `/` — 儀表板:AI 分析主頁(控制面板、結果、歷史紀錄、排程)。
+- `/portfolio` — 模擬倉:追蹤由後端匯入腳本建立的模擬部位。`GET /api/portfolio` 取得
+  summary + positions 快照,「更新報價」按鈕呼叫 `POST /api/portfolio/refresh`
+  (timeout 60s,回傳同形狀資料)重抓行情,每列可 `DELETE /api/portfolio/{id}` 刪除。
+  報酬顏色採台股「紅漲綠跌」慣例(共用 `utils/format.ts`)。
+
+頂部導覽在 `MainLayout` 以 `NavLink` 呈現,active 連結套 `text-blue-400`。
 
 ## 關鍵模式
 
@@ -45,8 +57,8 @@ const data = await get<StrategyList>('/api/strategies')
 
 ### Service 層
 
-每個後端領域對應一個 service(`services/analysisService.ts`、`metaService.ts`),
-頁面只呼叫 service,不直接碰 `request`。
+每個後端領域對應一個 service(`services/analysisService.ts`、`metaService.ts`、
+`portfolioService.ts`),頁面只呼叫 service,不直接碰 `request`。
 
 ### 資料來源切換
 
@@ -62,5 +74,5 @@ const data = await get<StrategyList>('/api/strategies')
 
 ### 型別
 
-- API 型別在 `types/analysis.ts`;分頁共用 `types/page.ts` 的 `PageResult<T>`(對應後端
-  `PageResponse<T>`)。
+- API 型別在 `types/analysis.ts` 與 `types/portfolio.ts`;分頁共用 `types/page.ts` 的
+  `PageResult<T>`(對應後端 `PageResponse<T>`)。
