@@ -56,6 +56,8 @@ npm run dev
 - 儀表板:http://localhost:5173
 - API 文件(Swagger):http://127.0.0.1:8000/docs
 - 前端開發時透過 Vite proxy 將 `/api` 轉發到後端(同源,免 CORS)。
+- **埠被占用時**:在 `.env` 改 `API_PORT`(前端 proxy 會自動跟隨,兩邊只改這一處);
+  5173 被占時 Vite 會自動跳號,以啟動訊息印出的網址為準。
 
 **跑後端測試:**
 
