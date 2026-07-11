@@ -8,6 +8,7 @@ const MARKET_LABEL: Record<string, string> = {
 }
 const STRATEGY_LABEL: Record<string, string> = {
   trend_following: '趨勢跟蹤',
+  trend_200ma: '趨勢200MA(月度)',
   mean_reversion: '均值回歸',
   news_event: '事件驅動',
 }

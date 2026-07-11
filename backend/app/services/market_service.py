@@ -47,6 +47,18 @@ def summarize_symbol(symbol: str, df: pd.DataFrame) -> str:
 
     sma20 = close.rolling(20).mean()
     sma50 = close.rolling(50).mean()
+    sma200 = close.rolling(200).mean()
+    # SMA200 slope over ~1 trading month; needs 200+20 bars, else "—".
+    s200_now = sma200.iloc[-1]
+    s200_ref = sma200.iloc[-21] if len(sma200) >= 221 else float("nan")
+    if pd.isna(s200_now) or pd.isna(s200_ref):
+        s200_dir = "—"
+    elif s200_now > s200_ref * 1.001:
+        s200_dir = "上升"
+    elif s200_now < s200_ref * 0.999:
+        s200_dir = "下降"
+    else:
+        s200_dir = "走平"
     rsi = _rsi(close)
     last = close.iloc[-1]
     prev = close.iloc[-2] if len(close) > 1 else last
@@ -60,6 +72,7 @@ def summarize_symbol(symbol: str, df: pd.DataFrame) -> str:
             f"### {symbol}",
             f"- 最新收盤:{_fmt(last)}（較前一根 {chg:+.2f}%）",
             f"- SMA20 / SMA50:{_fmt(sma20.iloc[-1])} / {_fmt(sma50.iloc[-1])}",
+            f"- SMA200:{_fmt(s200_now)}（方向:{s200_dir}）",
             f"- RSI(14):{_fmt(rsi.iloc[-1])}",
             f"- 近60根 高/低:{_fmt(hi)} / {_fmt(lo)}",
             f"- 近10根收盤:{recent}",
