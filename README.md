@@ -33,7 +33,7 @@ invest-analyzer/
 來源,設定 `.env` 的 `DATA_PROVIDER`(`yfinance` / `alpaca` / `fmp`)及對應金鑰
 (`ALPACA_API_KEY`/`ALPACA_SECRET_KEY`/`FMP_API_KEY`)。
 
-**一鍵啟動(開兩個視窗):**
+**一鍵啟動(同一個視窗,Ctrl+C 一次停掉前後端):**
 
 ```powershell
 ./scripts/dev.ps1
