@@ -130,7 +130,7 @@ refresh 的行情來源沿用 `.env` 的 `DATA_PROVIDER`(依 market 分組各抓
   `ANALYSIS_TIMEOUT`、`API_HOST/API_PORT`、`DB_PATH`、`DATA_PROVIDER`、
   `ALPACA_API_KEY`/`ALPACA_SECRET_KEY`/`ALPACA_FEED`、`FMP_API_KEY`。
 - 領域 YAML 在 `backend/config/`:`watchlist.yaml`、`schedule.yaml`。
-- 策略 prompt 在 `backend/prompts/*.md`。
+- 策略 prompt 在專案根目錄 `prompts/*.md`。
 
 ## 排程
 

@@ -16,7 +16,8 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 PROJECT_ROOT = BACKEND_DIR.parent
 CONFIG_DIR = BACKEND_DIR / "config"
-PROMPTS_DIR = BACKEND_DIR / "prompts"
+# Strategy prompts live at the repo root so they're easy to find and edit.
+PROMPTS_DIR = PROJECT_ROOT / "prompts"
 
 
 class Settings(BaseSettings):

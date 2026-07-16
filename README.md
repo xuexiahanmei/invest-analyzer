@@ -19,6 +19,7 @@ portfolio)**:匯入訊號部位後以日 K 自動結算停損、計算報酬,並
 
 ```
 invest-analyzer/
+├── prompts/    # 策略 system prompt(一個 .md = 一個策略,丟檔即用)
 ├── frontend/   # React(components / features / pages / layouts / router / services / ...)
 ├── backend/    # FastAPI(api / services / repositories / models / schemas / core / exceptions)
 ├── docs/

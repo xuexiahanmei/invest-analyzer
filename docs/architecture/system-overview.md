@@ -35,6 +35,6 @@ SQLite 存檔 ──► FastAPI(/api,統一 ApiResponse)──► React 儀表�
 ## 設計重點
 
 - **防幻覺**:只把算好的數據 brief 餵給模型,要求只根據提供數據推理。
-- **策略 = system prompt**:新增策略只要在 `backend/prompts/` 放一個 `.md`。
+- **策略 = system prompt**:新增策略只要在專案根目錄 `prompts/` 放一個 `.md`。
 - **定時可調**:`backend/config/schedule.yaml`(recurring + special_events),改完打
   `POST /api/jobs/reload` 即生效。
