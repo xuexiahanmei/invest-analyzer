@@ -24,7 +24,7 @@ invest-analyzer/
 ├── backend/    # FastAPI(api / services / repositories / models / schemas / core / exceptions)
 ├── docs/
 │   ├── architecture/   # 系統設計文件
-│   └── guidelines/     # 給人看的參考文檔(方法論、學習筆記、實驗紀錄)
+│   └── reference/      # 給人看的參考文檔(方法論、學習筆記、實驗紀錄)
 ├── api-test/   # HTTP 測試檔(VS Code REST Client)
 └── scripts/    # dev 啟動腳本
 ```
