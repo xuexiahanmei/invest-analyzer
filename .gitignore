@@ -16,3 +16,6 @@ frontend/dist/
 # Misc
 .DS_Store
 *.log
+
+# Docs: kept local only, not version-controlled
+docs/
