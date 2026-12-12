@@ -1,9 +1,9 @@
 """Response DTOs."""
 from __future__ import annotations
 
-from typing import Optional
+from typing import Literal, Optional, Union
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class AnalysisResponse(BaseModel):
@@ -48,6 +48,14 @@ class DataProviderInfo(BaseModel):
     label: str
     ready: bool
     markets: list[str]
+    intervals: list[str]
+
+
+class IndicatorInfo(BaseModel):
+    name: str
+    label: str
+    description: str
+    default: bool
 
 
 class RootInfo(BaseModel):
@@ -59,6 +67,7 @@ class RootInfo(BaseModel):
     markets: list[str]
     data_providers: list[DataProviderInfo]
     default_data_provider: str
+    indicators: list[IndicatorInfo]
 
 
 class PositionOut(BaseModel):
@@ -103,3 +112,183 @@ class PortfolioSnapshot(BaseModel):
     summary: PortfolioSummary
     positions: list[PositionOut]
     refreshed_at: Optional[str] = None
+
+
+# --- backtest ----------------------------------------------------------------
+# Dates are "YYYY-MM-DD" strings (lightweight-charts accepts them directly);
+# percentages are in percent units (5.0 = 5%); equity is in units of starting capital.
+
+
+class BacktestStrategyInfo(BaseModel):
+    name: str
+    label: str
+    description: str
+    required_columns: list[str]
+
+
+class BacktestBar(BaseModel):
+    time: str
+    open: float
+    high: float
+    low: float
+    close: float
+    volume: Optional[float] = None
+
+
+class SeriesPoint(BaseModel):
+    time: str
+    value: float
+
+
+class EquityStatsOut(BaseModel):
+    total_return_pct: float
+    cagr_pct: Optional[float] = None
+    max_drawdown_pct: float
+    volatility_pct: Optional[float] = None
+    sharpe: Optional[float] = None
+    exposure_pct: float
+
+
+class TradeStatsOut(BaseModel):
+    count: int
+    open_count: int
+    win_rate_pct: Optional[float] = None
+    avg_win_pct: Optional[float] = None
+    avg_loss_pct: Optional[float] = None
+    payoff_ratio: Optional[float] = None
+    expectancy_pct: Optional[float] = None
+    expectancy_ci_low: Optional[float] = None
+    expectancy_ci_high: Optional[float] = None
+    profit_factor: Optional[float] = None
+    avg_days_held: Optional[float] = None
+
+
+class TradeOut(BaseModel):
+    entry_date: str
+    entry_price: float
+    exit_date: str
+    exit_price: float
+    return_pct: float
+    days_held: int
+    is_open: bool
+
+
+class YearlyReturn(BaseModel):
+    year: int
+    strategy: float
+    benchmark: float
+
+
+class StrategyRunOut(BaseModel):
+    strategy: BacktestStrategyInfo
+    stats: EquityStatsOut
+    trade_stats: TradeStatsOut
+    trades: list[TradeOut]
+    equity: list[SeriesPoint]
+    yearly: list[YearlyReturn]
+    interpretation: list[str]
+
+
+class BacktestResponse(BaseModel):
+    symbol: str
+    source: str
+    start: str
+    end: str
+    cost: float
+    notes: list[str]
+    warnings: list[str]
+    bars: list[BacktestBar]
+    benchmark_stats: EquityStatsOut
+    benchmark_equity: list[SeriesPoint]
+    runs: list[StrategyRunOut]
+
+
+# --- chart & trade plan ------------------------------------------------------
+# Bar time is "YYYY-MM-DD" for daily and longer bars, and a Unix timestamp
+# (seconds, exchange wall-clock time) for intraday bars -- the two forms
+# lightweight-charts accepts.
+
+
+class ChartBar(BaseModel):
+    time: Union[str, int]
+    open: float
+    high: float
+    low: float
+    close: float
+    volume: Optional[float] = None
+
+
+class ChartResponse(BaseModel):
+    symbol: str
+    market: str
+    interval: str
+    source: str
+    bars: list[ChartBar]
+    last_close: float
+    change_pct: Optional[float] = None  # latest close vs the previous bar's close
+
+
+class KeyLevel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    price: float = Field(..., gt=0)
+    label: str = Field(..., description="2-8 字的繁體中文標籤")
+    kind: Literal["support", "resistance"]
+
+
+# The AI's answer. Its JSON schema is passed to `claude -p --json-schema`, so the
+# CLI enforces this exact shape before the text reaches us. (Deliberately no
+# docstring: it would become the schema's description and be sent to the model.)
+class TradePlan(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    direction: Literal["bullish", "bearish", "neutral"]
+    entry_type: Literal["market", "limit", "none"]
+    confidence: Literal["low", "medium", "high"]
+    entry: Optional[float] = Field(..., gt=0)
+    stop_loss: Optional[float] = Field(..., gt=0)
+    take_profit_1: Optional[float] = Field(..., gt=0)
+    take_profit_2: Optional[float] = Field(..., gt=0)
+    key_levels: list[KeyLevel] = Field(..., max_length=4)
+    reasons: list[str] = Field(..., min_length=1, max_length=5)
+    invalidation: str
+    summary: str
+
+
+class TradePlanMetrics(BaseModel):
+    """Computed in code from the plan's prices -- never taken from the model."""
+
+    risk_pct: Optional[float] = None  # entry -> stop, as % of entry
+    reward_risk: Optional[float] = None  # to the furthest valid target
+    reward_risk_tp1: Optional[float] = None
+    warnings: list[str]
+
+
+class TradePlanResponse(BaseModel):
+    id: int
+    created_at: str
+    symbol: str
+    market: str
+    interval: str
+    strategy: str
+    model: str
+    data_source: str
+    status: str  # running | succeeded | failed
+    error: Optional[str] = None
+    cost_usd: Optional[float] = None
+    last_close: Optional[float] = None  # latest close in the data the AI saw
+    as_of: Optional[str] = None  # time of that bar, for display
+    plan: Optional[TradePlan] = None
+    metrics: Optional[TradePlanMetrics] = None
+
+
+class TradePlanListItem(BaseModel):
+    id: int
+    created_at: str
+    symbol: str
+    market: str
+    interval: str
+    strategy: str
+    model: str
+    status: str
+    direction: Optional[str] = None

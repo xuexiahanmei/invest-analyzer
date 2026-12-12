@@ -6,8 +6,9 @@ from fastapi import APIRouter
 from app import __version__
 from app.core.config import get_settings, get_watchlist
 from app.schemas.common import ApiResponse
-from app.schemas.response import DataProviderInfo, RootInfo, StrategyList
+from app.schemas.response import DataProviderInfo, IndicatorInfo, RootInfo, StrategyList
 from app.services import strategy_service
+from app.services.indicators import indicators_info
 from app.services.providers import providers_info
 
 router = APIRouter()
@@ -25,6 +26,7 @@ def root() -> ApiResponse[RootInfo]:
         markets=list(get_watchlist().keys()),
         data_providers=[DataProviderInfo(**p) for p in providers_info()],
         default_data_provider=settings.data_provider,
+        indicators=[IndicatorInfo(**i) for i in indicators_info()],
     )
     return ApiResponse.ok(info)
 

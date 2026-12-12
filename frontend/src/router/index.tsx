@@ -9,6 +9,15 @@ export const router = createBrowserRouter([
     children: [
       { path: '/', element: <Dashboard /> },
       { path: '/portfolio', element: <Portfolio /> },
+      // Lazy: keeps lightweight-charts out of the initial bundle.
+      {
+        path: '/backtest',
+        lazy: async () => ({ Component: (await import('@/pages/Backtest')).default }),
+      },
+      {
+        path: '/plan',
+        lazy: async () => ({ Component: (await import('@/pages/TradePlan')).default }),
+      },
     ],
   },
 ])

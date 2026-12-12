@@ -30,6 +30,7 @@ python run.py
 
 - API 全部掛在 `/api` 前綴;互動文件:http://127.0.0.1:8000/docs
 - 統一回應格式:`{ success, message, data, error, timestamp }`
+- 歷史回測(指令列):`python backtest.py SPY`,用法見根目錄 README;模組在 `app/services/backtest/`。
 
 ## 設定
 

@@ -1,6 +1,7 @@
 """Provider tests: fully offline, no real HTTP calls.
 
-The registry (providers/__init__.py) is checked directly. Alpaca and FMP are
+The registry (providers/__init__.py) is checked directly. FinMind lives in
+test_finmind.py. Alpaca and FMP are
 checked by monkeypatching their module-level `requests.get` with a fake that
 returns a hand-built `_FakeResponse` (status_code / json() / text), so the
 REST-parsing logic is exercised without ever touching the network. yfinance's
@@ -35,8 +36,8 @@ class _FakeResponse:
 # registry
 # ---------------------------------------------------------------------------
 
-def test_registry_contains_all_three_providers():
-    assert set(providers_pkg.PROVIDERS.keys()) == {"yfinance", "alpaca", "fmp"}
+def test_registry_contains_all_providers():
+    assert set(providers_pkg.PROVIDERS.keys()) == {"yfinance", "alpaca", "fmp", "finmind"}
 
 
 def test_get_provider_known_name_returns_matching_instance():
@@ -51,13 +52,14 @@ def test_get_provider_unknown_name_returns_none():
 
 def test_providers_info_shape_and_sorted_markets():
     info = providers_pkg.providers_info()
-    assert len(info) == 3
+    assert len(info) == 4
     names = {item["name"] for item in info}
-    assert names == {"yfinance", "alpaca", "fmp"}
+    assert names == {"yfinance", "alpaca", "fmp", "finmind"}
     for item in info:
-        assert set(item.keys()) == {"name", "label", "ready", "markets"}
+        assert set(item.keys()) == {"name", "label", "ready", "markets", "intervals"}
         assert isinstance(item["ready"], bool)
         assert item["markets"] == sorted(item["markets"])
+        assert item["intervals"] == sorted(item["intervals"])
 
 
 # ---------------------------------------------------------------------------

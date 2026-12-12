@@ -4,6 +4,16 @@ export interface DataProviderInfo {
   label: string
   ready: boolean
   markets: string[]
+  /** Bar sizes this source can serve, e.g. ["15m", "1d"]. */
+  intervals: string[]
+}
+
+/** One selectable technical indicator, as advertised by the API root. */
+export interface IndicatorInfo {
+  name: string
+  label: string
+  description: string
+  default: boolean
 }
 
 export interface RootInfo {
@@ -15,6 +25,7 @@ export interface RootInfo {
   markets: string[]
   data_providers: DataProviderInfo[]
   default_data_provider: string
+  indicators: IndicatorInfo[]
 }
 
 export interface AnalyzeRequest {
@@ -25,6 +36,7 @@ export interface AnalyzeRequest {
   lookback_days?: number
   interval?: string
   data_source?: string
+  indicators?: string[]
 }
 
 export type AnalysisStatus = 'running' | 'succeeded' | 'failed'

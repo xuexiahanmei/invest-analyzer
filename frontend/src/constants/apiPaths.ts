@@ -13,4 +13,11 @@ export const API_PATHS = {
   PORTFOLIO: '/api/portfolio',
   PORTFOLIO_REFRESH: '/api/portfolio/refresh',
   PORTFOLIO_BY_ID: (id: number) => `/api/portfolio/${id}`,
+
+  BACKTEST: '/api/backtest',
+  BACKTEST_STRATEGIES: '/api/backtest/strategies',
+
+  MARKET_BARS: '/api/market/bars',
+  TRADE_PLANS: '/api/trade-plans',
+  TRADE_PLAN_BY_ID: (id: number) => `/api/trade-plans/${id}`,
 } as const

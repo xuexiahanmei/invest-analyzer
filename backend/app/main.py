@@ -12,7 +12,7 @@ from app import __version__
 from app.api.routers import api_router
 from app.core import scheduler as sched
 from app.exceptions import register_exception_handlers
-from app.repositories import analysis_repository, portfolio_repository
+from app.repositories import analysis_repository, portfolio_repository, trade_plan_repository
 
 # Force UTF-8 console on Windows so Chinese log messages don't crash.
 for _stream in (sys.stdout, sys.stderr):
@@ -29,9 +29,13 @@ log = logging.getLogger("invest.main")
 async def lifespan(_: FastAPI):
     analysis_repository.init_db()
     portfolio_repository.init_db()
+    trade_plan_repository.init_db()
     stale_count = analysis_repository.fail_stale_running()
     if stale_count > 0:
         log.info("Marked %d stale 'running' analyses as failed on startup", stale_count)
+    stale_plans = trade_plan_repository.fail_stale_running()
+    if stale_plans > 0:
+        log.info("Marked %d stale 'running' trade plans as failed on startup", stale_plans)
     sched.start()
     yield
     if sched.scheduler.running:

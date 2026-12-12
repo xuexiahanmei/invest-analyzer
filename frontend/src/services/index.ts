@@ -1,3 +1,5 @@
 export { analysisService } from './analysisService'
+export { backtestService } from './backtestService'
 export { metaService } from './metaService'
 export { portfolioService } from './portfolioService'
+export { tradePlanService } from './tradePlanService'

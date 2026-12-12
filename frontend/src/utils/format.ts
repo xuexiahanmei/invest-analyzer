@@ -24,3 +24,25 @@ export function fmtDateTime(iso: string): string {
   const d = new Date(iso)
   return Number.isNaN(d.getTime()) ? iso : d.toLocaleString('zh-TW', { hour12: false })
 }
+
+/** 12.345 → "+12.3%" (signed, for returns); null/undefined → "—". */
+export function fmtSignedPct(value: number | null | undefined, digits = 1): string {
+  if (value == null) return '—'
+  const rounded = Number(value.toFixed(digits)) || 0 // avoid "-0.0%"
+  return `${rounded > 0 ? '+' : ''}${rounded.toFixed(digits)}%`
+}
+
+/**
+ * Quote with thousands separators: 2 decimals, or 4 below 1 (small crypto
+ * prices); null/undefined → "—".
+ */
+export function fmtQuote(value: number | null | undefined): string {
+  if (value == null) return '—'
+  const digits = Math.abs(value) < 1 ? 4 : 2
+  return value.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits })
+}
+
+/** Plain number with fixed decimals; null/undefined → "—". */
+export function fmtNum(value: number | null | undefined, digits = 2): string {
+  return value == null ? '—' : value.toFixed(digits)
+}

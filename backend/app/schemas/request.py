@@ -1,6 +1,7 @@
 """Request DTOs (with validation)."""
 from __future__ import annotations
 
+from datetime import date
 from typing import Literal, Optional
 
 from pydantic import BaseModel, Field
@@ -17,6 +18,12 @@ class AnalyzeRequest(BaseModel):
     )
     data_source: Optional[str] = Field(
         None, description="yfinance | alpaca | fmp; defaults to settings.DATA_PROVIDER"
+    )
+    indicators: Optional[list[str]] = Field(
+        None,
+        max_length=20,
+        description="indicator names from services.indicators registry; "
+        "omitted = registry defaults, [] = price context only",
     )
 
 
@@ -40,3 +47,32 @@ class PositionIn(BaseModel):
 
 class ImportPositionsRequest(BaseModel):
     positions: list[PositionIn]
+
+
+class BacktestRequest(BaseModel):
+    """One symbol, one or more rule-based strategies over the same window."""
+
+    symbol: str = Field(..., min_length=1, max_length=20, description="e.g. SPY / 2330.TW / BTC-USD")
+    strategies: list[str] = Field(..., min_length=1, max_length=10, description="names from GET /api/backtest/strategies")
+    start: Optional[date] = Field(None, description="defaults to the earliest usable bar")
+    end: Optional[date] = Field(None, description="defaults to the latest bar")
+    cost: float = Field(0.001, ge=0, le=0.05, description="cost per side as a fraction (0.001 = 0.1%)")
+    data_source: Optional[str] = Field(
+        None, description="yfinance | alpaca | fmp | finmind; defaults to settings.DATA_PROVIDER"
+    )
+
+
+# Chart / trade-plan timeframes. Kept short on purpose: every entry needs a
+# lookback window in chart_service.LOOKBACK_DAYS (a test keeps them in sync).
+Timeframe = Literal["15m", "1h", "1d", "1wk", "1mo"]
+
+
+class TradePlanRequest(BaseModel):
+    """One symbol, one timeframe, one strategy -> one AI trade plan."""
+
+    symbol: str = Field(..., min_length=1, max_length=20, description="e.g. AAPL / BTC-USD / 2330.TW")
+    market: Optional[str] = Field(None, description="us | crypto | tw; guessed from the symbol when omitted")
+    interval: Timeframe = Field("1d", description="bar size the plan is built on")
+    strategy: str = Field("trend_following", description="strategy file name under prompts/")
+    model: Optional[str] = Field(None, description="opus | sonnet | haiku; defaults to settings")
+    data_source: Optional[str] = Field(None, description="defaults to settings.DATA_PROVIDER")

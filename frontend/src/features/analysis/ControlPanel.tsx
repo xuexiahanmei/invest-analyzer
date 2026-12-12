@@ -1,17 +1,6 @@
 import { useState } from 'react'
+import { MARKET_LABEL, STRATEGY_LABEL } from '@/constants/labels'
 import type { AnalyzeRequest, RootInfo } from '@/types/analysis'
-
-const MARKET_LABEL: Record<string, string> = {
-  us: '美股',
-  crypto: '加密貨幣',
-  tw: '台股',
-}
-const STRATEGY_LABEL: Record<string, string> = {
-  trend_following: '趨勢跟蹤',
-  trend_200ma: '趨勢200MA(月度)',
-  mean_reversion: '均值回歸',
-  news_event: '事件驅動',
-}
 
 export function ControlPanel({
   info,
@@ -26,6 +15,7 @@ export function ControlPanel({
   const strategies = info?.strategies ?? ['trend_following']
   const models = info?.allowed_models ?? ['opus', 'sonnet', 'haiku']
   const dataProviders = info?.data_providers ?? []
+  const indicatorDefs = info?.indicators ?? []
 
   const [market, setMarket] = useState('us')
   const [strategy, setStrategy] = useState('trend_following')
@@ -33,6 +23,19 @@ export function ControlPanel({
   const [dataSource, setDataSource] = useState('') // empty = backend default
   const [symbols, setSymbols] = useState('')
   const [lookback, setLookback] = useState(120)
+  // null = untouched: follow backend defaults (and omit the field on submit),
+  // so briefs stay identical to pre-checkbox behavior until the user opts in.
+  const [pickedIndicators, setPickedIndicators] = useState<string[] | null>(null)
+
+  const defaultIndicators = indicatorDefs.filter((i) => i.default).map((i) => i.name)
+  const activeIndicators = pickedIndicators ?? defaultIndicators
+  const toggleIndicator = (name: string) => {
+    setPickedIndicators(
+      activeIndicators.includes(name)
+        ? activeIndicators.filter((n) => n !== name)
+        : [...activeIndicators, name],
+    )
+  }
 
   // Self-heal during render (not an Effect) when a market switch makes the
   // selected provider unsupported: fall back to the backend default instead
@@ -54,6 +57,7 @@ export function ControlPanel({
         ? symbols.split(',').map((s) => s.trim()).filter(Boolean)
         : undefined,
       lookback_days: lookback,
+      indicators: pickedIndicators ?? undefined,
     })
   }
 
@@ -152,6 +156,29 @@ export function ControlPanel({
           {loading ? '分析中…' : '開始分析'}
         </button>
       </div>
+
+      {indicatorDefs.length > 0 && (
+        <div className="mt-3 border-t border-slate-800 pt-3">
+          <div className={lblCls}>技術指標（勾選的計算結果會餵給 AI；收盤價恆提供）</div>
+          <div className="flex flex-wrap gap-x-4 gap-y-2">
+            {indicatorDefs.map((ind) => (
+              <label
+                key={ind.name}
+                title={ind.description}
+                className="flex cursor-pointer items-center gap-1.5 text-sm text-slate-300"
+              >
+                <input
+                  type="checkbox"
+                  className="accent-blue-600"
+                  checked={activeIndicators.includes(ind.name)}
+                  onChange={() => toggleIndicator(ind.name)}
+                />
+                {ind.label}
+              </label>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   )
 }

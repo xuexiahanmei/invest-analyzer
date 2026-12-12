@@ -1,8 +1,9 @@
 # invest-analyzer
 
 定時抓取**美股 / 加密貨幣 / 台股**資料,套上不同策略的 system prompt,透過本地
-**`claude -p`** 進行 AI 分析,並用 React 儀表板呈現。另內建**模擬倉(paper
-portfolio)**:匯入訊號部位後以日 K 自動結算停損、計算報酬,並與同窗口 SPY 基準比較。
+**`claude -p`** 進行 AI 分析,並用 React 儀表板呈現。**AI 交易計畫**頁針對單一標的給出
+方向、進場、停損、兩段停利與關鍵價位,畫在 K 線上,並由程式計算風險 % 與報酬風險比。另內建
+**模擬倉(paper portfolio)**:匯入訊號部位後以日 K 自動結算停損、計算報酬,並與同窗口 SPY 基準比較。
 
 > 走你現有的 Claude Code 登入(`claude -p`),**不需要 API key、也不另外計費**。
 
@@ -10,9 +11,9 @@ portfolio)**:匯入訊號部位後以日 K 自動結算停損、計算報酬,並
 
 | 層級 | 技術 |
 | ---- | ---- |
-| 前端 | React 19 + TypeScript + Vite + Tailwind CSS |
+| 前端 | React 19 + TypeScript + Vite + Tailwind CSS + lightweight-charts |
 | 後端 | FastAPI + Python 3.12 + APScheduler + SQLite |
-| 資料 | yfinance(預設)/ Alpaca / FMP,可切換 |
+| 資料 | yfinance(預設)/ Alpaca / FMP / FinMind(台股、籌碼),可切換 |
 | AI   | 本地 `claude -p`(headless)|
 
 ## 目錄結構
@@ -24,7 +25,8 @@ invest-analyzer/
 ├── backend/    # FastAPI(api / services / repositories / models / schemas / core / exceptions)
 ├── docs/
 │   ├── architecture/   # 系統設計文件
-│   └── reference/      # 給人看的參考文檔(方法論、學習筆記、實驗紀錄)
+│   ├── reference/      # 給人看的參考文檔(方法論、學習筆記、實驗紀錄)
+│   └── sources/        # 書籍/小說原文(只留本機,不進 git)
 ├── api-test/   # HTTP 測試檔(VS Code REST Client)
 └── scripts/    # dev 啟動腳本
 ```
@@ -32,8 +34,9 @@ invest-analyzer/
 ## 快速開始
 
 先複製環境變數:`cp .env.example .env`(全部留預設即可在本機跑)。若要切換資料
-來源,設定 `.env` 的 `DATA_PROVIDER`(`yfinance` / `alpaca` / `fmp`)及對應金鑰
-(`ALPACA_API_KEY`/`ALPACA_SECRET_KEY`/`FMP_API_KEY`)。
+來源,設定 `.env` 的 `DATA_PROVIDER`(`yfinance` / `alpaca` / `fmp` / `finmind`)及對應金鑰
+(`ALPACA_API_KEY`/`ALPACA_SECRET_KEY`/`FMP_API_KEY`)。`finmind` 只有台股日線,免金鑰
+(每小時 300 次);到 finmindtrade.com 註冊後設 `FINMIND_TOKEN` 可提高到 600 次。
 
 **一鍵啟動(同一個視窗,Ctrl+C 一次停掉前後端):**
 
@@ -55,11 +58,41 @@ npm install
 npm run dev
 ```
 
-- 儀表板:http://localhost:5173
+- 儀表板:http://localhost:5173(另有「交易計畫」「模擬倉」與「回測」頁;交易計畫頁在 K 線上畫出
+  AI 的進場 / 停損 / 停利與關鍵價位,回測頁畫 K 線、買賣點與權益曲線,都用 lightweight-charts)
 - API 文件(Swagger):http://127.0.0.1:8000/docs
 - 前端開發時透過 Vite proxy 將 `/api` 轉發到後端(同源,免 CORS)。
 - **埠被占用時**:在 `.env` 改 `API_PORT`(前端 proxy 會自動跟隨,兩邊只改這一處);
   5173 被占時 Vite 會自動跳號,以啟動訊息印出的網址為準。
+
+**跑歷史回測(指令列):**
+
+用歷史日線回測規則策略,輸出勝率、每筆期望值與信賴區間、最大回撤、逐年報酬,並和同期
+買進持有比較。內建策略:`trend_200ma`(200 日均線趨勢,預設)、`breakout`(55 日突破)、
+`volume_breakout`(55 日放量突破)、`foreign_buying` / `trust_buying`(外資 / 投信連買,
+只有台股)。
+
+```powershell
+cd backend
+.\.venv\Scripts\python backtest.py SPY                          # 抓 yfinance 全部歷史
+.\.venv\Scripts\python backtest.py SPY QQQ 2330.TW --start 2010-01-01   # 多檔 + 總覽表
+.\.venv\Scripts\python backtest.py SPY 2330.TW --strategy all   # 全部策略同區間比較
+.\.venv\Scripts\python backtest.py AAPL --strategy breakout,volume_breakout
+.\.venv\Scripts\python backtest.py 2330.TW 2454.TW --source finmind --strategy all  # 台股建議用 FinMind
+.\.venv\Scripts\python backtest.py --csv my_prices.csv --trades # 用自己的資料,附交易明細
+.\.venv\Scripts\python backtest.py SPY --out report.md          # 報告另存 Markdown
+.\.venv\Scripts\python backtest.py --list                       # 列出可用策略
+```
+
+- CSV 需要 `Date`、`Close` 欄位;`Open`/`High`/`Low`/`Volume`/`Adj Close` 選填,欄名不分
+  大小寫。有 `Adj Close` 時會自動還原權息;`volume_breakout` 需要 `Volume`。
+- 資料有異常(例如台股單日漲跌超過漲跌停)時,報告會列出「⚠ 資料警告」,總覽表標 ⚠。
+  Yahoo 的台股資料有已知錯誤(例如 0050 在 2014 年前沒有還原分割),台股建議加 `--source finmind`
+  (自行還原權息,2003-07 起)。
+- 籌碼策略的三大法人資料從 2012-05 開始;和其他策略一起跑時,全部策略都會從那之後比較。
+  美股遇到籌碼策略會自動略過並在報告註記。
+- 其他參數:`--end`(迄日)、`--cost`(每邊成本,預設 `0.001` = 0.1%)、`--source`
+  (資料來源,預設 `.env` 的 `DATA_PROVIDER`)。完整說明:`python backtest.py -h`。
 
 **跑後端測試:**
 
@@ -71,12 +104,14 @@ cd backend
 
 ## 文件
 
+- [文件索引](docs/README.md)(docs/ 各資料夾用途與放檔規則)
 - [系統總覽](docs/architecture/system-overview.md)
 - [後端架構](docs/architecture/backend-architecture.md)
 - [前端架構](docs/architecture/frontend-architecture.md)
 
 ## 階段二(預告)
 
-更穩的資料來源(Finnhub / 交易所 API / FinMind)、回測、通知推播、價格圖表(lightweight-charts)。
+更穩的資料來源(Finnhub / 交易所 API)、通知推播。
+(FinMind 台股資料、回測頁面、AI 交易計畫頁與 lightweight-charts 圖表已完成。)
 
 > ⚠️ 本工具為個人研究輔助,**不構成投資建議**。

@@ -25,6 +25,7 @@ def analyze(req: AnalyzeRequest) -> ApiResponse[AnalysisResponse]:
         interval=req.interval,
         trigger="manual",
         data_source=req.data_source,
+        indicators=req.indicators,
     )
     return ApiResponse.ok(result, message="分析已開始")
 

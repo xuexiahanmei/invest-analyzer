@@ -34,12 +34,13 @@ class Settings(BaseSettings):
     # Database (relative paths resolve under backend/)
     db_path: str = "data/analyses.db"
 
-    # Market data provider: yfinance | alpaca | fmp
+    # Market data provider: yfinance | alpaca | fmp | finmind
     data_provider: str = "yfinance"
     alpaca_api_key: str = ""
     alpaca_secret_key: str = ""
     alpaca_feed: str = "iex"  # free accounts only get the "iex" feed
     fmp_api_key: str = ""
+    finmind_token: str = ""  # optional: raises FinMind's quota from 300 to 600 requests/hour
 
     model_config = SettingsConfigDict(
         env_file=PROJECT_ROOT / ".env",

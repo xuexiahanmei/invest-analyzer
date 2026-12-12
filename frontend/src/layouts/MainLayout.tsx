@@ -17,8 +17,14 @@ export function MainLayout() {
             <NavLink to="/" end className={navLinkClass}>
               儀表板
             </NavLink>
+            <NavLink to="/plan" className={navLinkClass}>
+              交易計畫
+            </NavLink>
             <NavLink to="/portfolio" className={navLinkClass}>
               模擬倉
+            </NavLink>
+            <NavLink to="/backtest" className={navLinkClass}>
+              回測
             </NavLink>
           </nav>
         </div>

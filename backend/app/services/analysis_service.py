@@ -17,11 +17,11 @@ import logging
 import threading
 from pathlib import Path
 
-from app.core.config import Settings, get_settings, get_watchlist
+from app.core.config import get_settings, get_watchlist
 from app.exceptions import BadRequestError, NotFoundError
 from app.repositories import analysis_repository
 from app.schemas.response import AnalysisResponse
-from app.services import ai_service, market_service, providers, strategy_service
+from app.services import ai_service, indicators, market_service, providers, strategy_service
 from app.services.providers.base import Provider
 
 log = logging.getLogger("invest.analysis_service")
@@ -44,17 +44,27 @@ def _build_user_prompt(market: str, brief: str) -> str:
     )
 
 
-def _resolve_provider(
-    data_source: str | None, market: str, interval: str, settings: Settings
-) -> Provider:
+def resolve_model(model: str | None) -> str:
+    """Default to settings.default_model; reject anything outside allowed_models."""
+    settings = get_settings()
+    model = model or settings.default_model
+    if model not in settings.allowed_models:
+        raise BadRequestError(
+            f"model '{model}' 不在允許清單:{', '.join(settings.allowed_models)}"
+        )
+    return model
+
+
+def resolve_provider(data_source: str | None, market: str, interval: str) -> Provider:
     """Resolve and validate the data provider for a request.
 
     Checked in this order (also asserted by tests): unknown name, not ready
     (missing API key), unsupported market, unsupported interval. Each
     failure raises BadRequestError with a message naming the concrete fix,
-    so a bad request never gets as far as creating a DB row.
+    so a bad request never gets as far as creating a DB row. Shared with
+    the trade-plan and chart services.
     """
-    name = data_source or settings.data_provider
+    name = data_source or get_settings().data_provider
     provider = providers.get_provider(name)
     if provider is None:
         available = ", ".join(sorted(providers.PROVIDERS))
@@ -86,26 +96,28 @@ def _validate(
     symbols: list[str] | None,
     interval: str,
     data_source: str | None = None,
+    selected_indicators: list[str] | None = None,
 ) -> tuple[list[str], str, Path, Provider]:
     """Validate a would-be analysis request before any DB row is created.
 
     Shared by start_analysis and run_blocking so both entry points reject bad
-    requests (unknown model, unknown strategy, no symbols, bad data source)
-    with the exact same 400/404 behavior, before touching the (slow)
-    market-data fetch.
+    requests (unknown model, unknown strategy, no symbols, bad data source,
+    unknown indicator) with the exact same 400/404 behavior, before touching
+    the (slow) market-data fetch.
     """
     symbols = symbols or get_watchlist().get(market, [])
     if not symbols:
         raise BadRequestError(f"market='{market}' 沒有可分析的標的(請在 config/watchlist.yaml 設定)")
 
-    settings = get_settings()
-    model = model or settings.default_model
-    if model not in settings.allowed_models:
-        raise BadRequestError(
-            f"model '{model}' 不在允許清單:{', '.join(settings.allowed_models)}"
-        )
+    model = resolve_model(model)
+    provider = resolve_provider(data_source, market, interval)
 
-    provider = _resolve_provider(data_source, market, interval, settings)
+    # Unknown indicator names fail fast here; resolve() carries the message
+    # (unknown names + available list) that reaches the client as a 400.
+    try:
+        indicators.resolve(selected_indicators)
+    except ValueError as e:
+        raise BadRequestError(str(e)) from e
 
     # Validate the strategy before the (slow) market-data fetch.
     try:
@@ -125,6 +137,7 @@ def _execute(
     lookback_days: int,
     interval: str,
     provider: Provider,
+    selected_indicators: list[str] | None = None,
 ) -> None:
     """Run the market fetch + AI call, then persist success or failure.
 
@@ -135,7 +148,8 @@ def _execute(
     """
     try:
         brief = market_service.build_market_brief(
-            market, symbols, lookback_days, interval, provider=provider
+            market, symbols, lookback_days, interval, provider=provider,
+            selected_indicators=selected_indicators,
         )
         res = ai_service.analyze(system_prompt_file, _build_user_prompt(market, brief), model)
         analysis_repository.finish(analysis_id, result=res["result"], cost_usd=res.get("cost_usd"))
@@ -153,6 +167,7 @@ def start_analysis(
     interval: str = "1d",
     trigger: str = "manual",
     data_source: str | None = None,
+    indicators: list[str] | None = None,
 ) -> AnalysisResponse:
     """Validate, create a 'running' row, then run the analysis in the background.
 
@@ -160,7 +175,7 @@ def start_analysis(
     respond with 202 without waiting for the AI call to finish.
     """
     symbols, model, system_prompt_file, provider = _validate(
-        market, strategy, model, symbols, interval, data_source
+        market, strategy, model, symbols, interval, data_source, indicators
     )
 
     new_id = analysis_repository.create_running(
@@ -170,7 +185,8 @@ def start_analysis(
 
     thread = threading.Thread(
         target=_execute,
-        args=(new_id, market, symbols, system_prompt_file, model, lookback_days, interval, provider),
+        args=(new_id, market, symbols, system_prompt_file, model, lookback_days, interval,
+              provider, indicators),
         daemon=True,
     )
     thread.start()
@@ -199,6 +215,7 @@ def run_blocking(
     interval: str = "1d",
     trigger: str = "manual",
     data_source: str | None = None,
+    indicators: list[str] | None = None,
 ) -> AnalysisResponse:
     """Same validation + persistence as start_analysis, but runs synchronously.
 
@@ -206,7 +223,7 @@ def run_blocking(
     so needs to wait for completion before returning.
     """
     symbols, model, system_prompt_file, provider = _validate(
-        market, strategy, model, symbols, interval, data_source
+        market, strategy, model, symbols, interval, data_source, indicators
     )
 
     new_id = analysis_repository.create_running(
@@ -214,7 +231,8 @@ def run_blocking(
         data_source=provider.name,
     )
 
-    _execute(new_id, market, symbols, system_prompt_file, model, lookback_days, interval, provider)
+    _execute(new_id, market, symbols, system_prompt_file, model, lookback_days, interval,
+             provider, indicators)
 
     row = analysis_repository.get(new_id)
     return AnalysisResponse(

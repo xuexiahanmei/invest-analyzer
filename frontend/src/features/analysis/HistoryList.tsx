@@ -1,10 +1,5 @@
+import { MARKET_LABEL } from '@/constants/labels'
 import type { AnalysisListItem, AnalysisStatus } from '@/types/analysis'
-
-const MARKET_LABEL: Record<string, string> = {
-  us: '美股',
-  crypto: '加密貨幣',
-  tw: '台股',
-}
 
 // 'succeeded' renders no badge, so only the other two statuses need an entry.
 const STATUS_BADGE: Record<Exclude<AnalysisStatus, 'succeeded'>, { label: string; cls: string }> =

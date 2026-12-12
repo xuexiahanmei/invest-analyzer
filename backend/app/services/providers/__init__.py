@@ -8,11 +8,12 @@ from __future__ import annotations
 
 from app.services.providers.alpaca_provider import AlpacaProvider
 from app.services.providers.base import Provider
+from app.services.providers.finmind_provider import FinMindProvider
 from app.services.providers.fmp_provider import FMPProvider
 from app.services.providers.yfinance_provider import YFinanceProvider
 
 PROVIDERS: dict[str, Provider] = {
-    p.name: p for p in (YFinanceProvider(), AlpacaProvider(), FMPProvider())
+    p.name: p for p in (YFinanceProvider(), AlpacaProvider(), FMPProvider(), FinMindProvider())
 }
 
 
@@ -20,7 +21,7 @@ def get_provider(name: str) -> Provider | None:
     """Look up a provider by name; returns None for an unknown name.
 
     Callers that need a 400 (not a KeyError) on an unknown provider check
-    for None themselves -- see analysis_service._resolve_provider.
+    for None themselves -- see analysis_service.resolve_provider.
     """
     return PROVIDERS.get(name)
 
@@ -33,6 +34,7 @@ def providers_info() -> list[dict]:
             "label": p.label,
             "ready": p.is_ready(),
             "markets": sorted(p.supported_markets),
+            "intervals": sorted(p.supported_intervals),
         }
         for p in PROVIDERS.values()
     ]

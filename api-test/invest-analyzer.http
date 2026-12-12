@@ -30,3 +30,46 @@ GET {{base}}/api/jobs
 
 ### 重新載入排程
 POST {{base}}/api/jobs/reload
+
+### 回測策略清單
+GET {{base}}/api/backtest/strategies
+
+### 回測(美股,多策略同區間比較)
+POST {{base}}/api/backtest
+Content-Type: application/json
+
+{
+  "symbol": "SPY",
+  "strategies": ["trend_200ma", "breakout", "volume_breakout"],
+  "start": "2005-01-01"
+}
+
+### 回測(台股,FinMind 價格 + 籌碼策略)
+POST {{base}}/api/backtest
+Content-Type: application/json
+
+{
+  "symbol": "2330.TW",
+  "strategies": ["trend_200ma", "foreign_buying", "trust_buying"],
+  "data_source": "finmind"
+}
+
+### 圖表 K 棒(週期:15m / 1h / 1d / 1wk / 1mo;市場由代號判斷)
+GET {{base}}/api/market/bars?symbol=BTC-USD&interval=1d
+
+### AI 交易計畫(非同步,202;輪詢下一個請求)
+POST {{base}}/api/trade-plans
+Content-Type: application/json
+
+{
+  "symbol": "2330.TW",
+  "interval": "1d",
+  "strategy": "trend_following",
+  "model": "haiku"
+}
+
+### 單筆交易計畫(含程式計算的風險 % 與報酬風險比)
+GET {{base}}/api/trade-plans/1
+
+### 交易計畫清單(可用 symbol 篩選)
+GET {{base}}/api/trade-plans?symbol=2330.TW

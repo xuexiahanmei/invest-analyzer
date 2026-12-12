@@ -111,7 +111,7 @@ def test_alpaca_without_api_key_returns_400_naming_env_var(client, monkeypatch):
 
 
 def test_alpaca_unsupported_market_returns_400(client, monkeypatch):
-    # is_ready is checked before market support (see analysis_service._resolve_provider),
+    # is_ready is checked before market support (see analysis_service.resolve_provider),
     # so it must be faked here to reach the market-support check: Alpaca does not
     # support "tw".
     from app.services import providers
@@ -126,6 +126,33 @@ def test_alpaca_unsupported_market_returns_400(client, monkeypatch):
     body = resp.json()
     assert body["error"]["code"] == "BAD_REQUEST"
     assert "不支援" in body["message"]
+
+
+# ---------------------------------------------------------------------------
+# indicators: root advertises the registry; unknown names are rejected early.
+# ---------------------------------------------------------------------------
+
+def test_root_advertises_indicator_registry(client):
+    data = client.get("/api/").json()["data"]
+    by_name = {i["name"]: i for i in data["indicators"]}
+    assert {"sma", "sma200", "rsi", "range60", "macd", "bollinger", "atr", "volatility"} <= set(
+        by_name
+    )
+    defaults = [i["name"] for i in data["indicators"] if i["default"]]
+    assert defaults == ["sma", "sma200", "rsi", "range60"]
+    assert by_name["rsi"]["label"] and by_name["rsi"]["description"]
+
+
+def test_unknown_indicator_returns_400_listing_available(client):
+    resp = client.post(
+        "/api/analyze",
+        json={"market": "us", "symbols": ["AAPL"], "indicators": ["not-an-indicator"]},
+    )
+    assert resp.status_code == 400
+    body = resp.json()
+    assert body["error"]["code"] == "BAD_REQUEST"
+    assert "not-an-indicator" in body["message"]
+    assert "rsi" in body["message"]
 
 
 # ---------------------------------------------------------------------------
