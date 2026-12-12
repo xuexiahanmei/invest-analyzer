@@ -23,10 +23,10 @@ invest-analyzer/
 ├── prompts/    # 策略 system prompt(一個 .md = 一個策略,丟檔即用)
 ├── frontend/   # React(components / features / pages / layouts / router / services / ...)
 ├── backend/    # FastAPI(api / services / repositories / models / schemas / core / exceptions)
-├── docs/
+├── docs/       # 只留本機,不進 git(見下方「文件」)
 │   ├── architecture/   # 系統設計文件
 │   ├── reference/      # 給人看的參考文檔(方法論、學習筆記、實驗紀錄)
-│   └── sources/        # 書籍/小說原文(只留本機,不進 git)
+│   └── sources/        # 書籍/小說原文
 ├── api-test/   # HTTP 測試檔(VS Code REST Client)
 └── scripts/    # dev 啟動腳本
 ```
@@ -104,10 +104,12 @@ cd backend
 
 ## 文件
 
-- [文件索引](docs/README.md)(docs/ 各資料夾用途與放檔規則)
-- [系統總覽](docs/architecture/system-overview.md)
-- [後端架構](docs/architecture/backend-architecture.md)
-- [前端架構](docs/architecture/frontend-architecture.md)
+`docs/` 只保存在本機,已列入 `.gitignore`,所以 GitHub 上看不到。本機可參考:
+
+- `docs/README.md`:文件索引(docs/ 各資料夾用途與放檔規則)
+- `docs/architecture/system-overview.md`:系統總覽
+- `docs/architecture/backend-architecture.md`:後端架構
+- `docs/architecture/frontend-architecture.md`:前端架構
 
 ## 階段二(預告)
 
