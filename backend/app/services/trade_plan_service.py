@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import logging
 import threading
+from dataclasses import asdict
 from pathlib import Path
 
 import pandas as pd
@@ -23,6 +24,7 @@ from app.exceptions import NotFoundError, UpstreamError
 from app.models.trade_plan import TradePlanRecord
 from app.repositories import trade_plan_repository
 from app.schemas.response import (
+    PlanOutcomeOut,
     TradePlan,
     TradePlanListItem,
     TradePlanMetrics,
@@ -220,6 +222,7 @@ def _parse_plan(structured: object) -> TradePlan:
 
 def _to_response(record: TradePlanRecord) -> TradePlanResponse:
     plan = TradePlan.model_validate_json(record.plan_json) if record.plan_json else None
+    outcome = trade_plan_repository.get_outcome(record.id)
     return TradePlanResponse(
         id=record.id,
         created_at=record.created_at,
@@ -236,4 +239,5 @@ def _to_response(record: TradePlanRecord) -> TradePlanResponse:
         as_of=record.as_of,
         plan=plan,
         metrics=compute_metrics(plan, record.last_close) if plan else None,
+        outcome=PlanOutcomeOut(**asdict(outcome)) if outcome else None,
     )

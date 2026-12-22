@@ -3,6 +3,7 @@ import { Badge, Loading } from '@/components'
 import { STRATEGY_LABEL } from '@/constants/labels'
 import {
   DirectionCard,
+  OutcomeCard,
   PlanChart,
   PlanForm,
   PlanHistory,
@@ -310,6 +311,11 @@ function PlanPanel({
       <div>
         <h2 className="mb-3 text-base font-semibold text-slate-100">風險與報酬</h2>
         <RiskRewardGrid plan={plan.plan} metrics={plan.metrics} />
+      </div>
+
+      <div>
+        <h2 className="mb-3 text-base font-semibold text-slate-100">後續結果</h2>
+        <OutcomeCard outcome={plan.outcome} />
       </div>
 
       <PlanReasons plan={plan.plan} metrics={plan.metrics} />

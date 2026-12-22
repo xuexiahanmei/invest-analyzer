@@ -73,3 +73,9 @@ GET {{base}}/api/trade-plans/1
 
 ### 交易計畫清單(可用 symbol 篩選)
 GET {{base}}/api/trade-plans?symbol=2330.TW
+
+### 計畫成績(依策略 × 模型統計,只讀)
+GET {{base}}/api/trade-plans/scorecard
+
+### 更新計畫成績(重播未結束計畫之後的 K 棒,回傳最新成績)
+POST {{base}}/api/trade-plans/scorecard/refresh

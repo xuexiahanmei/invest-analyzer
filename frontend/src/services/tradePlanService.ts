@@ -3,6 +3,7 @@ import { get, post } from '@/utils/request'
 import { pollUntilDone, type PollOptions } from '@/utils/poll'
 import type {
   ChartData,
+  PlanScorecard,
   Timeframe,
   TradePlanListItem,
   TradePlanRequest,
@@ -27,4 +28,10 @@ export const tradePlanService = {
 
   pollUntilDone: (id: number, opts: PollOptions = {}) =>
     pollUntilDone(() => get<TradePlanResult>(API_PATHS.TRADE_PLAN_BY_ID(id)), opts),
+
+  getScorecard: () => get<PlanScorecard>(API_PATHS.TRADE_PLAN_SCORECARD),
+
+  // Fetches the bars after every unsettled plan, one series at a time: allow a while.
+  refreshScorecard: () =>
+    post<PlanScorecard>(API_PATHS.TRADE_PLAN_SCORECARD_REFRESH, undefined, { timeout: 120000 }),
 }

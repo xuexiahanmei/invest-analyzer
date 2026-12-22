@@ -1,4 +1,5 @@
-"""Trade plan endpoints: start an AI trade plan for one symbol and browse past plans."""
+"""Trade plan endpoints: start an AI trade plan for one symbol, browse past
+plans, and score how they played out (the scorecard)."""
 from __future__ import annotations
 
 from typing import Optional
@@ -7,8 +8,8 @@ from fastapi import APIRouter, Query
 
 from app.schemas.common import ApiResponse
 from app.schemas.request import TradePlanRequest
-from app.schemas.response import TradePlanListItem, TradePlanResponse
-from app.services import trade_plan_service
+from app.schemas.response import PlanScorecard, TradePlanListItem, TradePlanResponse
+from app.services import plan_outcome_service, trade_plan_service
 
 router = APIRouter()
 
@@ -33,6 +34,18 @@ def list_trade_plans(
     limit: int = Query(30, ge=1, le=200),
 ) -> ApiResponse[list[TradePlanListItem]]:
     return ApiResponse.ok(trade_plan_service.list_recent(symbol, limit))
+
+
+# Declared before /trade-plans/{plan_id} so "scorecard" is never read as an id.
+@router.get("/trade-plans/scorecard")
+def get_scorecard() -> ApiResponse[PlanScorecard]:
+    return ApiResponse.ok(PlanScorecard(**plan_outcome_service.scorecard()))
+
+
+@router.post("/trade-plans/scorecard/refresh")
+def refresh_scorecard() -> ApiResponse[PlanScorecard]:
+    """Replay the bars after every unsettled plan, then return the updated scorecard."""
+    return ApiResponse.ok(PlanScorecard(**plan_outcome_service.refresh()), message="計畫成績已更新")
 
 
 @router.get("/trade-plans/{plan_id}")

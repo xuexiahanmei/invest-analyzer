@@ -2,6 +2,7 @@ import { STRATEGY_LABEL } from '@/constants/labels'
 import { fmtDateTime } from '@/utils/format'
 import type { PlanDirection, TradePlanListItem } from '@/types/tradePlan'
 import { DIRECTION_LABEL, TIMEFRAME_LABEL } from './labels'
+import { OutcomeBadge } from './OutcomeBadge'
 
 // Taiwan convention: bullish red, bearish green.
 const DIRECTION_BADGE: Record<PlanDirection, string> = {
@@ -60,7 +61,10 @@ export function PlanHistory({
                   {TIMEFRAME_LABEL[it.interval] ?? it.interval}K · {STRATEGY_LABEL[it.strategy] ?? it.strategy} ·{' '}
                   {it.model}
                 </div>
-                <div className="mt-0.5 text-slate-600">{fmtDateTime(it.created_at)}</div>
+                <div className="mt-1 flex items-center justify-between gap-2">
+                  <span className="text-slate-600">{fmtDateTime(it.created_at)}</span>
+                  <OutcomeBadge status={it.outcome} r={it.r_multiple} />
+                </div>
               </button>
             </li>
           ))}

@@ -18,6 +18,10 @@ export const router = createBrowserRouter([
         path: '/plan',
         lazy: async () => ({ Component: (await import('@/pages/TradePlan')).default }),
       },
+      {
+        path: '/scorecard',
+        lazy: async () => ({ Component: (await import('@/pages/Scorecard')).default }),
+      },
     ],
   },
 ])

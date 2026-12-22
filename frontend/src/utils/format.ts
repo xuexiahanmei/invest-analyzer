@@ -42,6 +42,13 @@ export function fmtQuote(value: number | null | undefined): string {
   return value.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits })
 }
 
+/** R multiple (profit in units of the plan's risk), signed: 1.234 → "+1.23R"; null/undefined → "—". */
+export function fmtR(value: number | null | undefined): string {
+  if (value == null) return '—'
+  const rounded = Number(value.toFixed(2)) || 0 // avoid "-0.00R"
+  return `${rounded > 0 ? '+' : ''}${rounded.toFixed(2)}R`
+}
+
 /** Plain number with fixed decimals; null/undefined → "—". */
 export function fmtNum(value: number | null | undefined, digits = 2): string {
   return value == null ? '—' : value.toFixed(digits)

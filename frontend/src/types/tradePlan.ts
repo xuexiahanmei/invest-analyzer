@@ -58,6 +58,25 @@ export interface TradePlanMetrics {
   warnings: string[]
 }
 
+export type OutcomeStatus = 'pending' | 'open' | 'closed' | 'expired' | 'neutral' | 'invalid'
+export type ExitReason = 'stop' | 'target' | 'breakeven'
+
+/** What happened after a plan, replayed by the backend from the bars that followed. */
+export interface PlanOutcome {
+  status: OutcomeStatus
+  filled_at: string | null
+  fill_price: number | null
+  /** The nearer target was reached: half the position exited, the stop moved to the entry. */
+  tp1_hit: boolean
+  exit_at: string | null
+  exit_price: number | null
+  exit_reason: ExitReason | null
+  /** In units of the plan's risk; realized once closed, marked to the last close while open. */
+  r_multiple: number | null
+  last_bar: string | null
+  evaluated_at: string | null
+}
+
 export interface TradePlanResult {
   id: number
   created_at: string
@@ -74,6 +93,8 @@ export interface TradePlanResult {
   as_of: string | null
   plan: TradePlan | null
   metrics: TradePlanMetrics | null
+  /** null until the scorecard is refreshed. */
+  outcome: PlanOutcome | null
 }
 
 export interface TradePlanListItem {
@@ -86,6 +107,35 @@ export interface TradePlanListItem {
   model: string
   status: AnalysisStatus
   direction: PlanDirection | null
+  outcome: OutcomeStatus | null
+  r_multiple: number | null
+}
+
+export interface ScorecardStats {
+  plans: number
+  /** No outcome yet: the scorecard has not been refreshed since. */
+  unevaluated: number
+  neutral: number
+  invalid: number
+  /** Limit orders still pending or expired. */
+  not_filled: number
+  open: number
+  closed: number
+  win_rate_pct: number | null
+  /** Expectancy per closed trade, in R. */
+  avg_r: number | null
+  total_r: number | null
+}
+
+export interface ScorecardGroup extends ScorecardStats {
+  strategy: string
+  model: string
+}
+
+export interface PlanScorecard {
+  overall: ScorecardStats
+  groups: ScorecardGroup[]
+  evaluated_at: string | null
 }
 
 export interface TradePlanRequest {

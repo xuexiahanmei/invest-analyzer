@@ -20,4 +20,6 @@ export const API_PATHS = {
   MARKET_BARS: '/api/market/bars',
   TRADE_PLANS: '/api/trade-plans',
   TRADE_PLAN_BY_ID: (id: number) => `/api/trade-plans/${id}`,
+  TRADE_PLAN_SCORECARD: '/api/trade-plans/scorecard',
+  TRADE_PLAN_SCORECARD_REFRESH: '/api/trade-plans/scorecard/refresh',
 } as const

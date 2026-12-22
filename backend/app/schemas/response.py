@@ -264,6 +264,21 @@ class TradePlanMetrics(BaseModel):
     warnings: list[str]
 
 
+class PlanOutcomeOut(BaseModel):
+    """What happened after a plan, replayed from later bars (see plan_outcome_service)."""
+
+    status: str  # pending | open | closed | expired | neutral | invalid
+    filled_at: Optional[str] = None
+    fill_price: Optional[float] = None
+    tp1_hit: bool
+    exit_at: Optional[str] = None
+    exit_price: Optional[float] = None
+    exit_reason: Optional[str] = None  # stop | target | breakeven
+    r_multiple: Optional[float] = None  # realized once closed, marked to the last close while open
+    last_bar: Optional[str] = None
+    evaluated_at: Optional[str] = None
+
+
 class TradePlanResponse(BaseModel):
     id: int
     created_at: str
@@ -280,6 +295,7 @@ class TradePlanResponse(BaseModel):
     as_of: Optional[str] = None  # time of that bar, for display
     plan: Optional[TradePlan] = None
     metrics: Optional[TradePlanMetrics] = None
+    outcome: Optional[PlanOutcomeOut] = None  # None until the scorecard is refreshed
 
 
 class TradePlanListItem(BaseModel):
@@ -292,3 +308,31 @@ class TradePlanListItem(BaseModel):
     model: str
     status: str
     direction: Optional[str] = None
+    outcome: Optional[str] = None  # PlanOutcomeOut.status
+    r_multiple: Optional[float] = None
+
+
+class ScorecardStats(BaseModel):
+    """Outcome counts and closed-trade results for a group of plans (R = the plan's risk)."""
+
+    plans: int
+    unevaluated: int  # no outcome yet (scorecard never refreshed since)
+    neutral: int
+    invalid: int
+    not_filled: int  # limit orders pending or expired
+    open: int
+    closed: int
+    win_rate_pct: Optional[float] = None  # share of closed trades with R > 0
+    avg_r: Optional[float] = None  # expectancy per closed trade, in R
+    total_r: Optional[float] = None
+
+
+class ScorecardGroup(ScorecardStats):
+    strategy: str
+    model: str
+
+
+class PlanScorecard(BaseModel):
+    overall: ScorecardStats
+    groups: list[ScorecardGroup]  # one per strategy x model
+    evaluated_at: Optional[str] = None  # latest outcome refresh

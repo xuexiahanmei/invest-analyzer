@@ -41,10 +41,15 @@ def resolve_market(symbol: str, market: str | None) -> str:
     return market
 
 
-def load_bars(symbol: str, market: str, interval: str, provider: Provider) -> pd.DataFrame:
-    """Fetch and clean one symbol's bars; the index is naive exchange-local time."""
+def load_bars(
+    symbol: str, market: str, interval: str, provider: Provider, period_days: int | None = None
+) -> pd.DataFrame:
+    """Fetch and clean one symbol's bars; the index is naive exchange-local time.
+
+    period_days defaults to the timeframe's LOOKBACK_DAYS.
+    """
     try:
-        frames = provider.fetch_all(market, [symbol], LOOKBACK_DAYS[interval], interval)
+        frames = provider.fetch_all(market, [symbol], period_days or LOOKBACK_DAYS[interval], interval)
     except AppError:
         raise
     except Exception as e:  # noqa: BLE001 -- network / parsing failures become a readable 502
