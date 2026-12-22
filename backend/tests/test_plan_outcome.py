@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 
 from app.core.config import Settings
 from app.main import app
+from app.models.trade_plan import PlanOutcome
 from app.repositories import trade_plan_repository
 from app.schemas.response import TradePlan
 from app.services import plan_outcome_service, providers
@@ -236,7 +237,7 @@ def test_refresh_scores_each_strategy_and_model(client):
     _add_plan("FLAT", _plan(), strategy="mean_reversion", model="sonnet")
 
     before = client.get("/api/trade-plans/scorecard").json()["data"]
-    assert before["overall"]["unevaluated"] == 4 and before["evaluated_at"] is None
+    assert before["overall"]["unevaluated"] == 4 and before["refreshed_at"] is None
 
     resp = client.post("/api/trade-plans/scorecard/refresh")
     assert resp.status_code == 200
@@ -248,7 +249,7 @@ def test_refresh_scores_each_strategy_and_model(client):
     assert overall["win_rate_pct"] == 50.0
     assert overall["avg_r"] == 1.0  # (+3R - 1R) / 2
     assert overall["total_r"] == 2.0
-    assert card["evaluated_at"] is not None
+    assert card["refreshed_at"] is not None and card["fetch_failures"] == []
 
     groups = {(g["strategy"], g["model"]): g for g in card["groups"]}
     assert groups[("trend_following", "haiku")]["avg_r"] == 3.0
@@ -283,16 +284,49 @@ def test_plan_detail_and_history_show_the_outcome(client):
     assert (item["outcome"], item["r_multiple"]) == ("closed", 3.0)
 
 
-def test_unavailable_source_leaves_the_plan_unevaluated(client):
-    _add_plan("WIN", _plan(), data_source="nope")
+def test_refresh_time_moves_even_when_every_plan_is_settled(client):
+    _add_plan("WIN", _plan())
+    client.post("/api/trade-plans/scorecard/refresh")
+    trade_plan_repository.set_meta("scorecard_refreshed_at", "2026-01-01T00:00:00+00:00")
+
     card = client.post("/api/trade-plans/scorecard/refresh").json()["data"]
-    assert card["overall"]["unevaluated"] == 1
+    assert card["refreshed_at"] > "2026-01-01T00:00:00+00:00"
+    assert client.get("/api/trade-plans/scorecard").json()["data"]["refreshed_at"] == card["refreshed_at"]
+
+
+def test_plans_without_bars_are_reported_and_stay_unevaluated(client, fake_provider):
+    gone = [_add_plan("GONE", _plan()), _add_plan("GONE", _plan())]
+    unknown_source = _add_plan("WIN", _plan(), data_source="nope")
+    _add_plan("WIN", _plan())
+
+    card = client.post("/api/trade-plans/scorecard/refresh").json()["data"]
+    assert (card["overall"]["unevaluated"], card["overall"]["closed"]) == (3, 1)
+    failures = {f["plan_id"]: f for f in card["fetch_failures"]}
+    assert sorted(failures) == [*gone, unknown_source]
+    assert failures[gone[0]]["symbol"] == "GONE" and "抓不到 GONE" in failures[gone[0]]["reason"]
+    assert "nope" in failures[unknown_source]["reason"]
+    assert fake_provider.calls.count("GONE") == 1  # a failed series is not fetched twice
+
+
+def test_failed_fetch_keeps_the_previous_outcome(client, fake_provider):
+    plan_id = _add_plan("FLAT", _plan())
+    client.post("/api/trade-plans/scorecard/refresh")
+
+    fake_provider.frames.pop("FLAT")
+    card = client.post("/api/trade-plans/scorecard/refresh").json()["data"]
+    assert card["overall"]["open"] == 1
+    assert [f["plan_id"] for f in card["fetch_failures"]] == [plan_id]
 
 
 def test_scorecard_with_no_plans(client):
     card = client.get("/api/trade-plans/scorecard").json()["data"]
     assert card["overall"]["plans"] == 0 and card["overall"]["avg_r"] is None
     assert card["groups"] == []
+
+
+def test_win_rate_keeps_two_decimals():
+    outcomes = [PlanOutcome(status="closed", r_multiple=r) for r in (1.0, 2.0, -1.0)]
+    assert plan_outcome_service._stats(outcomes)["win_rate_pct"] == 66.67
 
 
 def test_stats_count_missing_outcomes_as_unevaluated():

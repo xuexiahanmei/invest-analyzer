@@ -113,7 +113,7 @@ export interface TradePlanListItem {
 
 export interface ScorecardStats {
   plans: number
-  /** No outcome yet: the scorecard has not been refreshed since. */
+  /** No outcome yet: not refreshed since, or its bars could not be fetched. */
   unevaluated: number
   neutral: number
   invalid: number
@@ -132,10 +132,20 @@ export interface ScorecardGroup extends ScorecardStats {
   model: string
 }
 
+/** A plan the refresh had to skip because its bars could not be fetched. */
+export interface PlanFetchFailure {
+  plan_id: number
+  symbol: string
+  reason: string
+}
+
 export interface PlanScorecard {
   overall: ScorecardStats
   groups: ScorecardGroup[]
-  evaluated_at: string | null
+  /** Last refresh, even if no outcome changed. */
+  refreshed_at: string | null
+  /** Only filled in the response to a refresh. */
+  fetch_failures: PlanFetchFailure[]
 }
 
 export interface TradePlanRequest {

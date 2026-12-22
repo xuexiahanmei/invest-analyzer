@@ -7,7 +7,7 @@ import { LIMIT_EXPIRY_BARS } from '@/features/tradePlan/labels'
 import { ScorecardTable } from '@/features/tradePlan/ScorecardTable'
 import { tradePlanService } from '@/services'
 import { fmtDateTime, fmtPct, fmtR, returnColorClass } from '@/utils/format'
-import type { PlanScorecard, ScorecardStats } from '@/types/tradePlan'
+import type { PlanFetchFailure, PlanScorecard, ScorecardStats } from '@/types/tradePlan'
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
@@ -48,7 +48,7 @@ export default function ScorecardPage() {
           <h1 className="text-lg font-bold text-slate-100">計畫成績</h1>
           <p className="mt-0.5 text-xs text-slate-500">
             用每份 AI 交易計畫之後的 K 線,檢查它先碰到停損還是停利,再依策略 × 模型統計。上次更新:
-            {card?.evaluated_at ? fmtDateTime(card.evaluated_at) : '—'}
+            {card?.refreshed_at ? fmtDateTime(card.refreshed_at) : '—'}
           </p>
         </div>
         <button
@@ -81,11 +81,7 @@ export default function ScorecardPage() {
           </div>
         ) : (
           <>
-            {card.overall.unevaluated > 0 && (
-              <p className="rounded border border-amber-800/60 bg-amber-950/30 px-4 py-2 text-sm text-amber-300">
-                有 {card.overall.unevaluated} 份計畫還沒評估,按「更新成績」抓它們之後的 K 線。
-              </p>
-            )}
+            <Notice unevaluated={card.overall.unevaluated} failures={card.fetch_failures} />
             <SummaryCards stats={card.overall} />
             <ScorecardTable groups={card.groups} />
             <Rules />
@@ -93,6 +89,29 @@ export default function ScorecardPage() {
         )}
       </main>
     </>
+  )
+}
+
+/** What still needs attention: plans the last refresh could not fetch, else plans never evaluated. */
+function Notice({ unevaluated, failures }: { unevaluated: number; failures: PlanFetchFailure[] }) {
+  if (failures.length === 0 && unevaluated === 0) return null
+  return (
+    <div className="rounded border border-amber-800/60 bg-amber-950/30 px-4 py-2 text-sm text-amber-300">
+      {failures.length > 0 ? (
+        <>
+          <p>有 {failures.length} 份計畫抓不到 K 線,這次沒有更新:</p>
+          <ul className="mt-1 list-disc space-y-0.5 pl-5 text-amber-300/80">
+            {failures.map((f) => (
+              <li key={f.plan_id}>
+                #{f.plan_id} · {f.symbol}:{f.reason}
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : (
+        <p>有 {unevaluated} 份計畫還沒評估,按「更新成績」抓它們之後的 K 線。</p>
+      )}
+    </div>
   )
 }
 
@@ -111,13 +130,26 @@ function Card({ label, value, valueCls = 'text-slate-100', sub }: {
   )
 }
 
+/** Where the plans that are not closed trades went, e.g. "共 3 份計畫 · 觀望 2"; zero counts are left out. */
+function breakdown(s: ScorecardStats): string {
+  const counts: [string, number][] = [
+    ['持有中', s.open],
+    ['未成交', s.not_filled],
+    ['觀望', s.neutral],
+    ['無法評估', s.invalid],
+    ['尚未評估', s.unevaluated],
+  ]
+  const shown = counts.filter(([, n]) => n > 0).map(([label, n]) => `${label} ${n}`)
+  return [`共 ${s.plans} 份計畫`, ...shown].join(' · ')
+}
+
 function SummaryCards({ stats }: { stats: ScorecardStats }) {
   return (
     <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
       <Card
         label="已結束交易"
         value={String(stats.closed)}
-        sub={`共 ${stats.plans} 份計畫 · 持有中 ${stats.open} · 未成交 ${stats.not_filled} · 觀望 ${stats.neutral}`}
+        sub={breakdown(stats)}
       />
       <Card label="勝率" value={fmtPct(stats.win_rate_pct)} />
       <Card

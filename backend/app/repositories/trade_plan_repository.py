@@ -1,7 +1,8 @@
 """Trade plan persistence (SQLite, same database file as analyses).
 
-Two tables: trade_plans holds the AI's answer, plan_outcomes what happened
-after it (written by plan_outcome_service, at most one row per plan).
+Three tables: trade_plans holds the AI's answer, plan_outcomes what happened
+after it (written by plan_outcome_service, at most one row per plan), and
+trade_plan_meta small key/value state such as the last scorecard refresh.
 """
 from __future__ import annotations
 
@@ -44,6 +45,10 @@ CREATE TABLE IF NOT EXISTS plan_outcomes (
     r_multiple   REAL,
     last_bar     TEXT,
     evaluated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS trade_plan_meta (
+    key   TEXT PRIMARY KEY,
+    value TEXT
 );
 """
 
@@ -174,6 +179,17 @@ def outcomes_by_plan() -> dict[int, PlanOutcome]:
     with closing(_conn()) as conn:
         rows = conn.execute("SELECT * FROM plan_outcomes").fetchall()
         return {row["plan_id"]: _to_outcome(row) for row in rows}
+
+
+def set_meta(key: str, value: str) -> None:
+    with closing(_conn()) as conn, conn:
+        conn.execute("INSERT OR REPLACE INTO trade_plan_meta (key, value) VALUES (?, ?)", (key, value))
+
+
+def get_meta(key: str) -> str | None:
+    with closing(_conn()) as conn:
+        row = conn.execute("SELECT value FROM trade_plan_meta WHERE key = ?", (key,)).fetchone()
+        return row["value"] if row else None
 
 
 def _to_outcome(row: sqlite3.Row) -> PlanOutcome:

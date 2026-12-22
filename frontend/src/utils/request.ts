@@ -19,6 +19,14 @@ export interface RequestOptions {
 
 const BASE_URL = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? ''
 
+const BACKEND_UNREACHABLE = '連不上後端服務,請確認後端已經啟動,再試一次。'
+
+/** Message for a response without the envelope, i.e. one our backend did not write. */
+function fallbackMessage(status: number): string {
+  // The dev proxy (or a reverse proxy) answers 502-504 when the backend is down.
+  return status >= 502 && status <= 504 ? BACKEND_UNREACHABLE : `伺服器回應異常(HTTP ${status})。`
+}
+
 function buildUrl(path: string, params?: Record<string, string | number>): string {
   const url = new URL(path, BASE_URL || location.origin)
   if (params) {
@@ -49,12 +57,14 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
     }
 
     if (!res.ok || !json || json.success === false) {
-      const message =
-        json?.message ?? json?.error?.details ?? res.statusText ?? 'Request failed'
-      throw new Error(message)
+      throw new Error(json?.message ?? json?.error?.details ?? fallbackMessage(res.status))
     }
 
     return json.data as T
+  } catch (e) {
+    // fetch rejects with a TypeError when the connection itself fails.
+    if (e instanceof TypeError) throw new Error(BACKEND_UNREACHABLE, { cause: e })
+    throw e
   } finally {
     clearTimeout(id)
   }

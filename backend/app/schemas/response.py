@@ -316,7 +316,7 @@ class ScorecardStats(BaseModel):
     """Outcome counts and closed-trade results for a group of plans (R = the plan's risk)."""
 
     plans: int
-    unevaluated: int  # no outcome yet (scorecard never refreshed since)
+    unevaluated: int  # no outcome yet (not refreshed since, or its bars could not be fetched)
     neutral: int
     invalid: int
     not_filled: int  # limit orders pending or expired
@@ -332,7 +332,16 @@ class ScorecardGroup(ScorecardStats):
     model: str
 
 
+class PlanFetchFailure(BaseModel):
+    """A plan the refresh had to skip because its bars could not be fetched."""
+
+    plan_id: int
+    symbol: str
+    reason: str
+
+
 class PlanScorecard(BaseModel):
     overall: ScorecardStats
     groups: list[ScorecardGroup]  # one per strategy x model
-    evaluated_at: Optional[str] = None  # latest outcome refresh
+    refreshed_at: Optional[str] = None  # last refresh, even if no outcome changed
+    fetch_failures: list[PlanFetchFailure] = []  # filled by the refresh endpoint only

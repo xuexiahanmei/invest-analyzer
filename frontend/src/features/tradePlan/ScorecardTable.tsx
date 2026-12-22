@@ -19,13 +19,15 @@ export function ScorecardTable({ groups }: { groups: ScorecardGroup[] }) {
     <div className="rounded-lg border border-slate-800 bg-slate-900/40 p-4">
       <h2 className="mb-3 text-sm font-semibold text-slate-300">策略 × 模型</h2>
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[720px] text-sm">
+        <table className="w-full min-w-[860px] text-sm">
           <thead>
             <tr className="border-b border-slate-800 text-xs text-slate-500">
               <th className="py-1.5 text-left font-medium">策略</th>
               <th className="py-1.5 text-left font-medium">模型</th>
               <th className="py-1.5 text-right font-medium">計畫</th>
+              <th className="py-1.5 text-right font-medium">尚未評估</th>
               <th className="py-1.5 text-right font-medium">觀望</th>
+              <th className="py-1.5 text-right font-medium">無法評估</th>
               <th className="py-1.5 text-right font-medium">未成交</th>
               <th className="py-1.5 text-right font-medium">持有中</th>
               <th className="py-1.5 text-right font-medium">已結束</th>
@@ -43,7 +45,9 @@ export function ScorecardTable({ groups }: { groups: ScorecardGroup[] }) {
                   <td className="py-2 text-slate-200">{STRATEGY_LABEL[g.strategy] ?? g.strategy}</td>
                   <td className="py-2 text-slate-400">{g.model}</td>
                   <td className={`${NUM} text-slate-300`}>{g.plans}</td>
+                  <td className={`${NUM} text-slate-500`}>{g.unevaluated}</td>
                   <td className={`${NUM} text-slate-500`}>{g.neutral}</td>
+                  <td className={`${NUM} text-slate-500`}>{g.invalid}</td>
                   <td className={`${NUM} text-slate-500`}>{g.not_filled}</td>
                   <td className={`${NUM} text-slate-400`}>{g.open}</td>
                   <td className={`${NUM} text-slate-200`}>{g.closed}</td>

@@ -29,15 +29,16 @@ from __future__ import annotations
 import logging
 from collections import Counter
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime, timezone
 from typing import NamedTuple
 
 import pandas as pd
 
+from app.exceptions import AppError
 from app.models.trade_plan import PlanOutcome, TradePlanRecord
 from app.repositories import trade_plan_repository
 from app.schemas.response import TradePlan
-from app.services import chart_service, providers
+from app.services import analysis_service, chart_service
 
 log = logging.getLogger("invest.plan_outcome_service")
 
@@ -46,6 +47,8 @@ FINAL_STATUSES = frozenset({"closed", "expired", "neutral", "invalid"})
 
 # Extra days fetched before the plan's as_of date, so the first later bar is covered.
 _PERIOD_SLACK_DAYS = 5
+
+_REFRESHED_AT_KEY = "scorecard_refreshed_at"
 
 
 class Bar(NamedTuple):
@@ -168,14 +171,23 @@ def _closed(out: PlanOutcome, bar: Bar, price: float, reason: str, realized: flo
 # Refresh: fetch the bars after each unsettled plan and store its outcome
 # ---------------------------------------------------------------------------
 
+class FetchResult(NamedTuple):
+    """One series' bars, or the reason they could not be fetched."""
+
+    df: pd.DataFrame | None
+    error: str = ""
+
+
 def refresh() -> dict:
     """Replay every plan without a final outcome, store the results, return the scorecard.
 
     A plan whose bars can't be fetched right now (source not ready, network
-    error) keeps its previous outcome and is retried on the next refresh.
+    error) keeps its previous outcome, is reported in fetch_failures, and is
+    retried on the next refresh.
     """
     known = trade_plan_repository.outcomes_by_plan()
-    bar_cache: dict[tuple, pd.DataFrame | None] = {}
+    bar_cache: dict[tuple, FetchResult] = {}
+    failures: list[dict] = []
     for record in trade_plan_repository.list_succeeded():  # oldest first: widest fetch per series
         previous = known.get(record.id)
         if previous is not None and previous.status in FINAL_STATUSES:
@@ -183,16 +195,20 @@ def refresh() -> dict:
         plan = TradePlan.model_validate_json(record.plan_json)
         bars: list[Bar] = []
         if trade_from_plan(plan, record.last_close) is not None:  # only real trades need prices
-            df = _cached_bars(record, bar_cache)
-            if df is None:
+            fetched = _cached_bars(record, bar_cache)
+            if fetched.df is None:
+                failures.append({"plan_id": record.id, "symbol": record.symbol, "reason": fetched.error})
                 continue
-            bars = _bars_after(df, record.interval, record.as_of)
+            bars = _bars_after(fetched.df, record.interval, record.as_of)
         outcome = replay(plan, record.last_close, record.as_of, bars)
         trade_plan_repository.save_outcome(record.id, outcome)
-    return scorecard()
+    # Stamped on every refresh: settled plans are skipped, so their evaluated_at can't tell.
+    now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    trade_plan_repository.set_meta(_REFRESHED_AT_KEY, now)
+    return {**scorecard(), "fetch_failures": failures}
 
 
-def _cached_bars(record: TradePlanRecord, cache: dict) -> pd.DataFrame | None:
+def _cached_bars(record: TradePlanRecord, cache: dict[tuple, FetchResult]) -> FetchResult:
     """One fetch per (source, market, timeframe, symbol) for the whole refresh."""
     key = (record.data_source, record.market, record.interval, record.symbol)
     if key not in cache:
@@ -200,19 +216,19 @@ def _cached_bars(record: TradePlanRecord, cache: dict) -> pd.DataFrame | None:
     return cache[key]
 
 
-def _fetch_bars(record: TradePlanRecord) -> pd.DataFrame | None:
-    provider = providers.get_provider(record.data_source)
-    if provider is None or not provider.is_ready():
-        log.warning("Plan %s: data source '%s' is not available, skipped", record.id, record.data_source)
-        return None
+def _fetch_bars(record: TradePlanRecord) -> FetchResult:
     days = (date.today() - date.fromisoformat(record.as_of[:10])).days + _PERIOD_SLACK_DAYS
     try:
-        return chart_service.load_bars(
+        provider = analysis_service.resolve_provider(record.data_source, record.market, record.interval)
+        return FetchResult(chart_service.load_bars(
             record.symbol, record.market, record.interval, provider, period_days=max(days, _PERIOD_SLACK_DAYS)
-        )
-    except Exception as e:  # noqa: BLE001 -- one series must not sink the whole refresh
+        ))
+    except AppError as e:  # already carries a readable message
         log.warning("Plan %s: fetching %s failed: %s", record.id, record.symbol, e)
-        return None
+        return FetchResult(None, e.message)
+    except Exception:  # noqa: BLE001 -- one series must not sink the whole refresh
+        log.exception("Plan %s: fetching %s failed", record.id, record.symbol)
+        return FetchResult(None, "抓取 K 線時發生非預期的錯誤,詳情見後端 log")
 
 
 def _bars_after(df: pd.DataFrame, interval: str, as_of: str) -> list[Bar]:
@@ -243,7 +259,7 @@ def scorecard() -> dict:
             {"strategy": strategy, "model": model, **_stats(items)}
             for (strategy, model), items in sorted(groups.items())
         ],
-        "evaluated_at": max((o.evaluated_at for o in outcomes.values() if o.evaluated_at), default=None),
+        "refreshed_at": trade_plan_repository.get_meta(_REFRESHED_AT_KEY),
     }
 
 
@@ -258,7 +274,7 @@ def _stats(items: list[PlanOutcome | None]) -> dict:
         "not_filled": counts["pending"] + counts["expired"],
         "open": counts["open"],
         "closed": len(closed_r),
-        "win_rate_pct": round(sum(r > 0 for r in closed_r) / len(closed_r) * 100, 1) if closed_r else None,
+        "win_rate_pct": round(sum(r > 0 for r in closed_r) / len(closed_r) * 100, 2) if closed_r else None,
         "avg_r": round(sum(closed_r) / len(closed_r), 2) if closed_r else None,
         "total_r": round(sum(closed_r), 2) if closed_r else None,
     }
