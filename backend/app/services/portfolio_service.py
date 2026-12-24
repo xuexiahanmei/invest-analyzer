@@ -1,23 +1,26 @@
-"""Paper-portfolio logic: import signal positions, replay daily bars to
-settle stop-losses, mark confirm touches, track market value, and benchmark
-each position's window against SPY.
+"""Paper-portfolio logic: add or import positions (long or short), replay daily
+bars to settle stop-losses and take-profits, close positions by hand, track
+market value, and benchmark each position's window against SPY.
 
-Simulation rules (agreed with the frontend):
+Simulation rules (agreed with the frontend; written for a long, a short mirrors them):
 
 - Entry is the close of entry_date. A missing entry_price is backfilled on
   refresh from entry_date's close; if that day has no bar, the first later
   trading day's close is used, entry_date is rewritten to that day and the
   shift is appended to note.
 - Stop-loss: on any trading day AFTER entry_date whose low <= invalid the
-  position becomes 'stopped' with exit_price=invalid / exit_reason='invalid'
-  (conservative: a same-day confirm touch still stops). invalid=None never
-  stops.
+  position becomes 'stopped' with exit_price=invalid / exit_reason='invalid'.
+  invalid=None never stops.
+- Take-profit: on any trading day AFTER entry_date whose high >= target the
+  position becomes 'closed' with exit_price=target / exit_reason='target'.
+  A day that reaches both levels counts as stopped (conservative).
+- Manual close: 'closed' at the given price and date, exit_reason='manual'.
 - confirm: any day whose high >= confirm sets confirm_touched (mark only,
   never an exit).
 - SPY benchmark: spy_entry is SPY's close at the entry date (first SPY bar at
   or after it); spy_exit holds SPY's close at the position's window end --
   the latest close while open (updated each refresh), frozen at exit_date's
-  close once stopped, so stopped positions compare over the same window.
+  close after the exit, so closed positions compare over the same window.
 
 refresh() never lets one bad symbol fail the batch: a symbol with no data is
 simply skipped (its stored state, including note, is left untouched).
@@ -32,21 +35,22 @@ import pandas as pd
 from app.core.config import get_settings
 from app.exceptions import BadRequestError, NotFoundError
 from app.repositories import portfolio_repository
-from app.services import providers
+from app.services import market_service, providers
 from app.services.providers.base import Provider
 
 log = logging.getLogger("invest.portfolio_service")
 
 _VALID_MARKETS = {"us", "crypto", "tw"}
+_VALID_DIRECTIONS = {"long", "short"}
 _SPY = "SPY"
 _REFRESHED_AT_KEY = "refreshed_at"
 
 
 # ---------------------------------------------------------------------------
-# Import
+# Add / import
 # ---------------------------------------------------------------------------
 
-def _validate_entry_date(value: str) -> bool:
+def _is_iso_date(value: str) -> bool:
     """Strict YYYY-MM-DD: parseable and round-trips (rejects '2025-6-1')."""
     try:
         return datetime.strptime(value, "%Y-%m-%d").strftime("%Y-%m-%d") == value
@@ -54,43 +58,79 @@ def _validate_entry_date(value: str) -> bool:
         return False
 
 
+def _clean(item: dict) -> dict:
+    """Validate one position and return exactly the fields the repository stores."""
+    source = (item.get("source") or "").strip()
+    symbol = (item.get("symbol") or "").strip()
+    market = (item.get("market") or "us").strip()
+    direction = (item.get("direction") or "long").strip()
+    entry_date = (item.get("entry_date") or "").strip()
+
+    if not source:
+        raise BadRequestError("source 不可為空")
+    if not symbol:
+        raise BadRequestError("symbol 不可為空")
+    if market not in _VALID_MARKETS:
+        raise BadRequestError(f"market '{market}' 不合法(可用:us / crypto / tw)")
+    if direction not in _VALID_DIRECTIONS:
+        raise BadRequestError(f"direction '{direction}' 不合法(可用:long / short)")
+    if not _is_iso_date(entry_date):
+        raise BadRequestError(f"entry_date '{item.get('entry_date')}' 格式須為 YYYY-MM-DD")
+
+    return {
+        "source": source,
+        "symbol": symbol,
+        "market": market,
+        "direction": direction,
+        "entry_date": entry_date,
+        "entry_price": item.get("entry_price"),
+        "confirm": item.get("confirm"),
+        "invalid": item.get("invalid"),
+        "target": item.get("target"),
+        "note": item.get("note"),
+    }
+
+
 def import_positions(items: list[dict]) -> dict:
     """Validate and insert positions; returns {"imported": n, "skipped": m}."""
     cleaned: list[dict] = []
     for i, item in enumerate(items, start=1):
-        source = (item.get("source") or "").strip()
-        symbol = (item.get("symbol") or "").strip()
-        market = (item.get("market") or "us").strip()
-        entry_date = (item.get("entry_date") or "").strip()
-
-        if not source:
-            raise BadRequestError(f"第 {i} 筆:source 不可為空")
-        if not symbol:
-            raise BadRequestError(f"第 {i} 筆:symbol 不可為空")
-        if market not in _VALID_MARKETS:
-            raise BadRequestError(
-                f"第 {i} 筆:market '{market}' 不合法(可用:us / crypto / tw)"
-            )
-        if not _validate_entry_date(entry_date):
-            raise BadRequestError(
-                f"第 {i} 筆:entry_date '{item.get('entry_date')}' 格式須為 YYYY-MM-DD"
-            )
-
-        cleaned.append(
-            {
-                "source": source,
-                "symbol": symbol,
-                "market": market,
-                "entry_date": entry_date,
-                "entry_price": item.get("entry_price"),
-                "confirm": item.get("confirm"),
-                "invalid": item.get("invalid"),
-                "note": item.get("note"),
-            }
-        )
+        try:
+            cleaned.append(_clean(item))
+        except BadRequestError as e:
+            raise BadRequestError(f"第 {i} 筆:{e.message}") from e
 
     imported, skipped = portfolio_repository.bulk_insert(cleaned)
     return {"imported": imported, "skipped": skipped}
+
+
+def add_position(item: dict) -> dict:
+    """Add one position from the UI and return it.
+
+    Stricter than an import, because a typo is easy to make by hand: the date
+    can't be in the future and the levels must sit on the right sides of the
+    entry. The market is guessed from the ticker when omitted.
+    """
+    symbol = (item.get("symbol") or "").strip().upper()
+    market = item.get("market") or market_service.guess_market(symbol)
+    position = _clean({**item, "symbol": symbol, "market": market})
+    if position["entry_date"] > date.today().isoformat():
+        raise BadRequestError("進場日不能是未來的日期")
+    _check_levels(position)
+    return _position_out(portfolio_repository.get(portfolio_repository.insert(position)))
+
+
+def _check_levels(position: dict) -> None:
+    """Stop, entry and target must be in this order for a long, reversed for a short."""
+    names = {"invalid": "停損價", "entry_price": "進場價", "target": "停利價"}
+    levels = [(names[key], position[key]) for key in names if position[key] is not None]
+    is_long = position["direction"] == "long"
+    if not is_long:
+        levels.reverse()
+    for (lower_name, lower), (upper_name, upper) in zip(levels, levels[1:]):
+        if lower >= upper:
+            side = "做多" if is_long else "做空"
+            raise BadRequestError(f"{side}時{lower_name}({lower:g})必須低於{upper_name}({upper:g})")
 
 
 # ---------------------------------------------------------------------------
@@ -135,14 +175,15 @@ def _to_bars(df: pd.DataFrame | None) -> list[dict] | None:
     return bars or None
 
 
-def _fetch_bars(provider: Provider, open_positions: list[dict]) -> dict[str, dict[str, list[dict] | None]]:
-    """Fetch daily bars grouped by market; SPY rides along with the us batch.
+def _fetch_bars(
+    provider: Provider, open_positions: list[dict], earliest: str
+) -> dict[str, dict[str, list[dict] | None]]:
+    """Fetch the open positions' daily bars grouped by market; SPY rides along with the us batch.
 
-    period_days covers back to the earliest open entry_date (+10 days slack);
-    a whole-group fetch failure is logged and treated as "no data" so the
-    other markets still refresh.
+    period_days covers back to `earliest`, the first entry_date needed (+10
+    days slack); a whole-group fetch failure is logged and treated as "no
+    data" so the other markets still refresh.
     """
-    earliest = min(p["entry_date"] for p in open_positions)
     period_days = (date.today() - datetime.strptime(earliest, "%Y-%m-%d").date()).days + 10
     period_days = max(period_days, 10)  # guard against future-dated entries
 
@@ -176,6 +217,14 @@ def _spy_close_on_or_before(spy_bars: list[dict], date_str: str) -> float | None
     return None
 
 
+def _touches(bar: dict, level: float | None, upward: bool) -> bool:
+    """Whether the bar traded at `level` or beyond it, moving up (or down)."""
+    extreme = bar["high"] if upward else bar["low"]
+    if level is None or extreme is None:
+        return False
+    return extreme >= level if upward else extreme <= level
+
+
 def _replay_position(pos: dict, bars: list[dict] | None, spy_bars: list[dict]) -> dict:
     """Apply the simulation rules to one open position; returns fields to write.
 
@@ -205,64 +254,81 @@ def _replay_position(pos: dict, bars: list[dict] | None, spy_bars: list[dict]) -
             entry_date = entry_bar["date"]
             fields["entry_date"] = entry_date
 
-    confirm = pos["confirm"]
-    invalid = pos["invalid"]
+    is_long = pos["direction"] == "long"
     confirm_touched = bool(pos["confirm_touched"])
-    stop_bar: dict | None = None
+    exit_bar: dict | None = None
     for bar in window:
-        # Mark the confirm touch before the stop check so a day touching both
-        # is recorded as touched yet still exits at the stop (conservative).
-        if confirm is not None and bar["high"] is not None and bar["high"] >= confirm:
+        # Mark the confirm touch before the exit checks so a day touching both
+        # is recorded as touched yet still exits.
+        if _touches(bar, pos["confirm"], upward=is_long):
             confirm_touched = True
-        # Stops only count strictly AFTER the entry day (entry is at its close).
-        if (
-            bar["date"] > entry_date
-            and invalid is not None
-            and bar["low"] is not None
-            and bar["low"] <= invalid
-        ):
-            stop_bar = bar
+        # Exits only count strictly AFTER the entry day (entry is at its close).
+        if bar["date"] <= entry_date:
+            continue
+        if _touches(bar, pos["invalid"], upward=not is_long):  # before the target: conservative
+            exit_bar = bar
+            fields.update(status="stopped", exit_price=pos["invalid"], exit_reason="invalid")
+            break
+        if _touches(bar, pos["target"], upward=is_long):
+            exit_bar = bar
+            fields.update(status="closed", exit_price=pos["target"], exit_reason="target")
             break
     fields["confirm_touched"] = 1 if confirm_touched else 0
 
-    if stop_bar is not None:
+    if exit_bar is not None:
+        # The position's window ends at the exit day; freeze last_* there.
         fields.update(
-            status="stopped",
-            exit_date=stop_bar["date"],
-            exit_price=invalid,
-            exit_reason="invalid",
-            # The position's window ends at the stop day; freeze last_* there.
-            last_price=stop_bar["close"],
-            last_date=stop_bar["date"],
+            exit_date=exit_bar["date"], last_price=exit_bar["close"], last_date=exit_bar["date"]
         )
-        spy_end = _spy_close_on_or_before(spy_bars, stop_bar["date"])
+        spy_end = _spy_close_on_or_before(spy_bars, exit_bar["date"])
     else:
         last_bar = window[-1]
         fields.update(last_price=last_bar["close"], last_date=last_bar["date"])
         spy_end = spy_bars[-1]["close"] if spy_bars else None
 
-    # spy_exit = SPY close at the window end (frozen at exit_date once stopped).
+    # spy_exit = SPY close at the window end (frozen at exit_date after the exit).
     if spy_end is not None:
         fields["spy_exit"] = spy_end
-    if pos["spy_entry"] is None:
-        spy_entry = _spy_close_on_or_after(spy_bars, entry_date)
-        if spy_entry is not None:
-            fields["spy_entry"] = spy_entry
-
+    fields.update(_missing_spy_entry(pos, entry_date, spy_bars))
     return fields
 
 
+def _missing_spy_entry(pos: dict, entry_date: str, spy_bars: list[dict]) -> dict:
+    if pos["spy_entry"] is not None:
+        return {}
+    spy_entry = _spy_close_on_or_after(spy_bars, entry_date)
+    return {} if spy_entry is None else {"spy_entry": spy_entry}
+
+
+def _settle_benchmark(pos: dict, spy_bars: list[dict]) -> dict:
+    """The SPY window of a position closed by hand (its exit wasn't found by a replay)."""
+    spy_exit = _spy_close_on_or_before(spy_bars, pos["exit_date"])
+    if spy_exit is None:
+        return {}
+    return {"spy_exit": spy_exit, **_missing_spy_entry(pos, pos["entry_date"], spy_bars)}
+
+
 def refresh() -> dict:
-    """Fetch the latest bars, settle stops, update market values; returns the snapshot."""
+    """Fetch the latest bars, settle exits, update market values.
+
+    Returns the snapshot plus the held symbols no prices were found for.
+    """
+    missing: set[str] = set()
     positions = portfolio_repository.list_all()
     open_positions = [p for p in positions if p["status"] == "open"]
+    no_benchmark = [p for p in positions if p["status"] != "open" and p["spy_exit"] is None]
 
-    if open_positions:
+    if open_positions or no_benchmark:
         provider = _resolve_provider()
-        bars_by_market = _fetch_bars(provider, open_positions)
+        earliest = min(p["entry_date"] for p in open_positions + no_benchmark)
+        bars_by_market = _fetch_bars(provider, open_positions, earliest)
         spy_bars = bars_by_market.get("us", {}).get(_SPY) or []
+        for pos in no_benchmark:
+            portfolio_repository.update_market_state(pos["id"], **_settle_benchmark(pos, spy_bars))
         for pos in open_positions:
             sym_bars = bars_by_market.get(pos["market"], {}).get(pos["symbol"])
+            if not sym_bars:
+                missing.add(pos["symbol"])
             fields = _replay_position(pos, sym_bars, spy_bars)
             if fields:
                 portfolio_repository.update_market_state(pos["id"], **fields)
@@ -270,7 +336,38 @@ def refresh() -> dict:
     portfolio_repository.set_meta(
         _REFRESHED_AT_KEY, datetime.now(timezone.utc).isoformat(timespec="seconds")
     )
-    return snapshot()
+    return {**snapshot(), "missing_symbols": sorted(missing)}
+
+
+# ---------------------------------------------------------------------------
+# Close by hand
+# ---------------------------------------------------------------------------
+
+def close_position(position_id: int, exit_price: float, exit_date: str) -> dict:
+    """Close an open position at the given price and date; returns it."""
+    pos = portfolio_repository.get(position_id)
+    if pos is None:
+        raise NotFoundError("找不到該部位")
+    if pos["status"] != "open":
+        raise BadRequestError("這個部位已經出場了")
+    if pos["entry_price"] is None:
+        raise BadRequestError("這個部位還沒有進場價,請先更新行情再平倉")
+    if not _is_iso_date(exit_date):
+        raise BadRequestError(f"出場日 '{exit_date}' 格式須為 YYYY-MM-DD")
+    if not pos["entry_date"] <= exit_date <= date.today().isoformat():
+        raise BadRequestError("出場日不能早於進場日,也不能是未來的日期")
+
+    portfolio_repository.update_market_state(
+        position_id,
+        status="closed",
+        exit_reason="manual",
+        exit_price=exit_price,
+        exit_date=exit_date,
+        last_price=exit_price,
+        last_date=exit_date,
+        spy_exit=None,  # the next refresh() fills in SPY's close at exit_date
+    )
+    return _position_out(portfolio_repository.get(position_id))
 
 
 # ---------------------------------------------------------------------------
@@ -278,18 +375,19 @@ def refresh() -> dict:
 # ---------------------------------------------------------------------------
 
 def _return_pct(row: dict) -> float | None:
-    """Percent return: stopped uses exit_price, open uses last_price."""
+    """Percent return, to exit_price after the exit and to last_price while open."""
     entry = row["entry_price"]
     if not entry:  # None (not refreshed yet) or 0 (guards division)
         return None
-    end = row["exit_price"] if row["status"] == "stopped" else row["last_price"]
+    end = row["last_price"] if row["status"] == "open" else row["exit_price"]
     if end is None:
         return None
-    return (end / entry - 1) * 100
+    side = 1 if row["direction"] == "long" else -1
+    return (end / entry - 1) * side * 100
 
 
 def _spy_return_pct(row: dict) -> float | None:
-    """SPY return over the same window (spy_exit is frozen for stopped rows)."""
+    """SPY return over the same window (spy_exit is frozen after the exit)."""
     if not row["spy_entry"] or row["spy_exit"] is None:
         return None
     return (row["spy_exit"] / row["spy_entry"] - 1) * 100
@@ -329,6 +427,7 @@ def _summary(rows: list[dict]) -> dict:
         "count": len(rows),
         "open": sum(1 for row in rows if row["status"] == "open"),
         "stopped": sum(1 for row in rows if row["status"] == "stopped"),
+        "closed": sum(1 for row in rows if row["status"] == "closed"),
         "avg_return_pct": avg_return,
         "win_rate_pct": _win_rate(returns),
         "avg_spy_return_pct": avg_spy,
@@ -344,10 +443,12 @@ def _position_out(row: dict) -> dict:
         "source": row["source"],
         "symbol": row["symbol"],
         "market": row["market"],
+        "direction": row["direction"],
         "entry_date": row["entry_date"],
         "entry_price": row["entry_price"],
         "confirm": row["confirm"],
         "invalid": row["invalid"],
+        "target": row["target"],
         "status": row["status"],
         "exit_date": row["exit_date"],
         "exit_price": row["exit_price"],

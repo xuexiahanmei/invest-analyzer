@@ -11,6 +11,8 @@ indirectly by test_market_service.py, which fakes the whole Provider).
 """
 from __future__ import annotations
 
+import traceback
+
 import pandas as pd
 import pytest
 
@@ -18,6 +20,7 @@ from app.core.config import Settings
 from app.exceptions import UpstreamError
 from app.services import providers as providers_pkg
 from app.services.providers import alpaca_provider, fmp_provider, yfinance_provider
+from app.services.timeframes import LOOKBACK_DAYS
 
 
 class _FakeResponse:
@@ -60,6 +63,11 @@ def test_providers_info_shape_and_sorted_markets():
         assert isinstance(item["ready"], bool)
         assert item["markets"] == sorted(item["markets"])
         assert item["intervals"] == sorted(item["intervals"])
+
+
+def test_every_supported_interval_has_a_default_lookback():
+    for provider in providers_pkg.PROVIDERS.values():
+        assert provider.supported_intervals <= set(LOOKBACK_DAYS), provider.name
 
 
 # ---------------------------------------------------------------------------
@@ -196,15 +204,12 @@ def test_fmp_is_ready_reflects_settings(monkeypatch):
 
 def test_fmp_daily_history_is_reversed_to_ascending(monkeypatch):
     def fake_get(url, params=None, timeout=None):
-        payload = {
-            "symbol": "AAPL",
-            "historical": [
-                # FMP returns newest-first.
-                {"date": "2024-01-02", "open": 2, "high": 3, "low": 1, "close": 2.5, "volume": 200},
-                {"date": "2024-01-01", "open": 1, "high": 2, "low": 0.5, "close": 1.5, "volume": 100},
-            ],
-        }
-        return _FakeResponse(200, payload)
+        assert url.endswith("/stable/historical-price-eod/full")
+        # FMP returns newest-first.
+        return _FakeResponse(200, [
+            {"symbol": "AAPL", "date": "2024-01-02", "open": 2, "high": 3, "low": 1, "close": 2.5, "volume": 200},
+            {"symbol": "AAPL", "date": "2024-01-01", "open": 1, "high": 2, "low": 0.5, "close": 1.5, "volume": 100},
+        ])
 
     monkeypatch.setattr(fmp_provider.requests, "get", fake_get)
     monkeypatch.setattr(fmp_provider, "get_settings", lambda: Settings(fmp_api_key="k"))
@@ -222,10 +227,10 @@ def test_fmp_converts_crypto_symbol_both_ways(monkeypatch):
     captured = {}
 
     def fake_get(url, params=None, timeout=None):
-        captured["url"] = url
-        return _FakeResponse(200, {"symbol": "BTCUSD", "historical": [
+        captured["symbol"] = params["symbol"]
+        return _FakeResponse(200, [
             {"date": "2024-01-01", "open": 1, "high": 2, "low": 0.5, "close": 1.5, "volume": 10},
-        ]})
+        ])
 
     monkeypatch.setattr(fmp_provider.requests, "get", fake_get)
     monkeypatch.setattr(fmp_provider, "get_settings", lambda: Settings(fmp_api_key="k"))
@@ -233,7 +238,7 @@ def test_fmp_converts_crypto_symbol_both_ways(monkeypatch):
     provider = fmp_provider.FMPProvider()
     result = provider.fetch_all("crypto", ["BTC-USD"], period_days=30, interval="1d")
 
-    assert "BTCUSD" in captured["url"]  # request path uses FMP's no-dash form
+    assert captured["symbol"] == "BTCUSD"  # the request uses FMP's no-dash form
     assert "BTC-USD" in result  # but the returned dict keeps the watchlist spelling
     assert result["BTC-USD"] is not None
 
@@ -250,9 +255,9 @@ def test_fmp_404_returns_none_for_that_symbol(monkeypatch):
     assert result["NOSUCH"] is None
 
 
-def test_fmp_empty_historical_returns_none(monkeypatch):
+def test_fmp_empty_history_returns_none(monkeypatch):
     def fake_get(url, params=None, timeout=None):
-        return _FakeResponse(200, {"symbol": "AAPL", "historical": []})
+        return _FakeResponse(200, [])
 
     monkeypatch.setattr(fmp_provider.requests, "get", fake_get)
     monkeypatch.setattr(fmp_provider, "get_settings", lambda: Settings(fmp_api_key="k"))
@@ -274,11 +279,12 @@ def test_fmp_429_raises_upstream_error(monkeypatch):
         provider.fetch_all("us", ["AAPL"], period_days=30, interval="1d")
 
 
-def test_fmp_intraday_uses_resolution_path_segment(monkeypatch):
+@pytest.mark.parametrize("interval, segment", [("15m", "15min"), ("4h", "4hour")])
+def test_fmp_intraday_uses_resolution_path_segment(monkeypatch, interval, segment):
     captured = {}
 
     def fake_get(url, params=None, timeout=None):
-        captured["url"] = url
+        captured.update(url=url, symbol=params["symbol"])
         return _FakeResponse(200, [
             {"date": "2024-01-01 09:30:00", "open": 1, "high": 2, "low": 0.5, "close": 1.5, "volume": 10},
         ])
@@ -287,7 +293,26 @@ def test_fmp_intraday_uses_resolution_path_segment(monkeypatch):
     monkeypatch.setattr(fmp_provider, "get_settings", lambda: Settings(fmp_api_key="k"))
 
     provider = fmp_provider.FMPProvider()
-    result = provider.fetch_all("us", ["AAPL"], period_days=30, interval="15m")
+    result = provider.fetch_all("us", ["AAPL"], period_days=30, interval=interval)
 
-    assert "/historical-chart/15min/AAPL" in captured["url"]
+    assert captured["url"].endswith(f"/stable/historical-chart/{segment}")
+    assert captured["symbol"] == "AAPL"
     assert result["AAPL"] is not None
+
+
+@pytest.mark.parametrize("interval", ["1d", "15m"])
+def test_fmp_connection_error_never_exposes_the_api_key(monkeypatch, interval):
+    """requests quotes the URL (key included) in its errors; ours must not carry it on."""
+    secret = "FAKE-KEY-123"
+
+    def fake_get(url, params=None, timeout=None):
+        raise fmp_provider.requests.ConnectionError(f"Max retries exceeded with url: {url}?apikey={params['apikey']}")
+
+    monkeypatch.setattr(fmp_provider.requests, "get", fake_get)
+    monkeypatch.setattr(fmp_provider, "get_settings", lambda: Settings(fmp_api_key=secret))
+
+    with pytest.raises(UpstreamError) as caught:
+        fmp_provider.FMPProvider().fetch_all("us", ["AAPL"], period_days=30, interval=interval)
+    assert "FMP 連線失敗" in caught.value.message
+    assert secret not in caught.value.message
+    assert secret not in "".join(traceback.format_exception(caught.value))

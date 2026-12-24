@@ -1,7 +1,7 @@
 import type { AnalysisStatus } from './analysis'
 
 /** Chart / plan bar sizes, as accepted by the backend. */
-export type Timeframe = '15m' | '1h' | '1d' | '1wk' | '1mo'
+export type Timeframe = '15m' | '1h' | '4h' | '1d' | '1wk' | '1mo'
 
 /** "YYYY-MM-DD" for daily+ bars, Unix seconds (exchange wall-clock) for intraday bars. */
 export interface ChartBar {

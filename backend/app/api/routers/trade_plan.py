@@ -17,7 +17,7 @@ router = APIRouter()
 @router.post("/trade-plans", status_code=202)
 def create_trade_plan(req: TradePlanRequest) -> ApiResponse[TradePlanResponse]:
     """Start one plan in the background; poll GET /trade-plans/{id} for the result."""
-    plan = trade_plan_service.start(
+    plan_request = trade_plan_service.validate(
         symbol=req.symbol,
         interval=req.interval,
         strategy=req.strategy,
@@ -25,7 +25,7 @@ def create_trade_plan(req: TradePlanRequest) -> ApiResponse[TradePlanResponse]:
         data_source=req.data_source,
         market=req.market,
     )
-    return ApiResponse.ok(plan, message="交易計畫分析已開始")
+    return ApiResponse.ok(trade_plan_service.start(plan_request), message="交易計畫分析已開始")
 
 
 @router.get("/trade-plans")

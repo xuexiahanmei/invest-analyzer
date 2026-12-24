@@ -1,5 +1,5 @@
+import { TIMEFRAMES } from '@/constants/labels'
 import type { Timeframe } from '@/types/tradePlan'
-import { TIMEFRAMES } from './labels'
 
 export function TimeframeTabs({
   value,

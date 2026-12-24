@@ -33,12 +33,6 @@ class AnalysisListItem(BaseModel):
     data_source: str
 
 
-class JobInfo(BaseModel):
-    id: str
-    next_run: Optional[str] = None
-    trigger: str
-
-
 class StrategyList(BaseModel):
     strategies: list[str]
 
@@ -75,14 +69,16 @@ class PositionOut(BaseModel):
     source: str
     symbol: str
     market: str
+    direction: str  # long | short
     entry_date: str
     entry_price: Optional[float] = None
     confirm: Optional[float] = None
     invalid: Optional[float] = None
-    status: str  # open | stopped
+    target: Optional[float] = None
+    status: str  # open | stopped (stop-loss) | closed (take-profit or by hand)
     exit_date: Optional[str] = None
     exit_price: Optional[float] = None
-    exit_reason: Optional[str] = None
+    exit_reason: Optional[str] = None  # invalid | target | manual
     last_price: Optional[float] = None
     last_date: Optional[str] = None
     confirm_touched: bool
@@ -101,6 +97,7 @@ class PortfolioSummary(BaseModel):
     count: int
     open: int
     stopped: int
+    closed: int
     avg_return_pct: Optional[float] = None
     win_rate_pct: Optional[float] = None
     avg_spy_return_pct: Optional[float] = None
@@ -112,6 +109,7 @@ class PortfolioSnapshot(BaseModel):
     summary: PortfolioSummary
     positions: list[PositionOut]
     refreshed_at: Optional[str] = None
+    missing_symbols: list[str] = []  # held but no prices found; filled by the refresh endpoint only
 
 
 # --- backtest ----------------------------------------------------------------
@@ -345,3 +343,38 @@ class PlanScorecard(BaseModel):
     groups: list[ScorecardGroup]  # one per strategy x model
     refreshed_at: Optional[str] = None  # last refresh, even if no outcome changed
     fetch_failures: list[PlanFetchFailure] = []  # filled by the refresh endpoint only
+
+
+# --- VCP scan ----------------------------------------------------------------
+
+
+class VcpCandidate(BaseModel):
+    """One stock found by the scan: broken out on `day`, or still waiting below its pivot."""
+
+    symbol: str
+    name: str
+    day: str
+    close: float
+    pivot: float  # the price to break out of
+    stop: float  # for an entry at the close (breakout) or at the pivot (still waiting)
+    rs: float  # relative-strength percentile, 0-100
+    depths_pct: list[float]  # each contraction's depth in percent, oldest first
+    base_bars: int
+    volume_ratio: float  # the day's volume over the previous 50-day average
+
+
+class ScanRun(BaseModel):
+    status: str  # running | succeeded | failed
+    progress: Optional[str] = None
+    error: Optional[str] = None
+    created_at: str
+
+
+class VcpReport(BaseModel):
+    run: Optional[ScanRun] = None  # the latest run, whatever its status
+    # The rest comes from the last successful run.
+    as_of: Optional[str] = None  # the trading day it judged
+    finished_at: Optional[str] = None
+    universe_size: Optional[int] = None
+    setups: list[VcpCandidate]  # waiting below the pivot, closest first
+    breakouts: list[VcpCandidate]  # every breakout on record, newest first

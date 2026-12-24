@@ -12,6 +12,7 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
+from app.exceptions import UpstreamError
 from app.services import indicators, market_service
 
 
@@ -180,6 +181,12 @@ def test_build_market_brief_reports_missing_symbol():
     assert "抓不到資料" in brief
     # BADSYM must appear only in the missing-data note, not as its own data block.
     assert brief.index("BADSYM") > brief.index("抓不到資料")
+
+
+def test_build_market_brief_without_any_data_raises():
+    provider = _FakeProvider({"AAPL": None, "MSFT": None})
+    with pytest.raises(UpstreamError, match="AAPL, MSFT"):
+        market_service.build_market_brief("us", ["AAPL", "MSFT"], provider=provider)
 
 
 def test_build_market_brief_includes_provider_name_in_header():

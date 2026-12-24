@@ -10,8 +10,8 @@ export function returnColorClass(value: number | null | undefined): string {
 }
 
 /** 12.3456 → "12.35%"; null/undefined → "—". */
-export function fmtPct(value: number | null | undefined): string {
-  return value == null ? '—' : `${value.toFixed(2)}%`
+export function fmtPct(value: number | null | undefined, digits = 2): string {
+  return value == null ? '—' : `${value.toFixed(digits)}%`
 }
 
 /** Price with 2 decimals; null/undefined → "—". */
@@ -42,6 +42,11 @@ export function fmtQuote(value: number | null | undefined): string {
   return value.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits })
 }
 
+/** A price for an input box, without float noise: 458.8399963 → "458.84"; null/undefined → "". */
+export function priceInputValue(value: number | null | undefined): string {
+  return value == null ? '' : String(Number(value.toPrecision(8)))
+}
+
 /** R multiple (profit in units of the plan's risk), signed: 1.234 → "+1.23R"; null/undefined → "—". */
 export function fmtR(value: number | null | undefined): string {
   if (value == null) return '—'
@@ -52,4 +57,14 @@ export function fmtR(value: number | null | undefined): string {
 /** Plain number with fixed decimals; null/undefined → "—". */
 export function fmtNum(value: number | null | undefined, digits = 2): string {
   return value == null ? '—' : value.toFixed(digits)
+}
+
+/** Any thrown value as text for the user. */
+export function errorText(e: unknown): string {
+  return e instanceof Error ? e.message : String(e)
+}
+
+/** Today as "YYYY-MM-DD" in the user's own timezone. */
+export function todayIso(): string {
+  return new Date().toLocaleDateString('sv-SE')
 }

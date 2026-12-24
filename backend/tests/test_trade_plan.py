@@ -18,9 +18,9 @@ from app.core.config import Settings
 from app.exceptions import BadRequestError
 from app.main import app
 from app.repositories import trade_plan_repository
-from app.schemas.request import Timeframe
+from app.schemas.request import AnalysisInterval, Timeframe
 from app.schemas.response import TradePlan
-from app.services import chart_service, indicators, providers, trade_plan_service
+from app.services import chart_service, indicators, providers, timeframes, trade_plan_service
 
 
 def _plan(**overrides) -> TradePlan:
@@ -109,8 +109,10 @@ def test_plan_schema_requires_every_field_and_forbids_extras():
 # chart_service: cleaning, exchange-local times, market guess
 # ---------------------------------------------------------------------------
 
-def test_every_timeframe_has_a_lookback():
-    assert set(get_args(Timeframe)) == set(chart_service.LOOKBACK_DAYS)
+def test_every_timeframe_has_a_lookback_and_a_label():
+    assert set(get_args(AnalysisInterval)) == set(timeframes.LOOKBACK_DAYS) == set(timeframes.LABELS)
+    assert set(get_args(Timeframe)) <= set(timeframes.LOOKBACK_DAYS)
+    assert timeframes.INTRADAY <= set(timeframes.LOOKBACK_DAYS)
 
 
 def test_clean_converts_intraday_to_exchange_local_time():
@@ -253,7 +255,7 @@ def test_market_bars_returns_chart_data(client, fake_provider):
     assert data["bars"][-1]["time"] == "2026-03-21"
     assert data["last_close"] == 101.0
     assert data["change_pct"] == pytest.approx(-0.98, abs=0.01)
-    assert fake_provider.calls == [("us", ("AAPL",), chart_service.LOOKBACK_DAYS["1d"], "1d")]
+    assert fake_provider.calls == [("us", ("AAPL",), timeframes.LOOKBACK_DAYS["1d"], "1d")]
 
 
 def test_market_bars_unknown_symbol_returns_400(client):
@@ -263,7 +265,7 @@ def test_market_bars_unknown_symbol_returns_400(client):
 
 
 def test_market_bars_bad_timeframe_returns_validation_error(client):
-    resp = client.get("/api/market/bars", params={"symbol": "AAPL", "interval": "4h"})
+    resp = client.get("/api/market/bars", params={"symbol": "AAPL", "interval": "2h"})
     assert resp.status_code == 400
     assert resp.json()["error"]["code"] == "VALIDATION_ERROR"
 

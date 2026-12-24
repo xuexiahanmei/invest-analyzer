@@ -2,6 +2,8 @@ import { createBrowserRouter } from 'react-router-dom'
 import { MainLayout } from '@/layouts/MainLayout'
 import Dashboard from '@/pages/Dashboard'
 import Portfolio from '@/pages/Portfolio'
+import Scan from '@/pages/Scan'
+import Schedule from '@/pages/Schedule'
 
 export const router = createBrowserRouter([
   {
@@ -22,6 +24,8 @@ export const router = createBrowserRouter([
         path: '/scorecard',
         lazy: async () => ({ Component: (await import('@/pages/Scorecard')).default }),
       },
+      { path: '/scan', element: <Scan /> },
+      { path: '/schedule', element: <Schedule /> },
     ],
   },
 ])

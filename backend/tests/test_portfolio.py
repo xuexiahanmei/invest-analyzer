@@ -1,12 +1,18 @@
 """Paper-portfolio tests: fully offline (the provider is a fake object and
 portfolio_repository points at a throwaway temp SQLite file).
 
-Covers: import validation + dedupe, the three refresh scenarios (stop hit /
-confirm-only / same-day both -> conservative stop), entry-price backfill
-(incl. the entry-date roll-forward), the frozen-at-exit SPY window, the
-hand-computed summary math, and DELETE success/404.
+Covers: import validation + dedupe, adding one position by hand (level
+order), the refresh scenarios (stop hit / confirm-only / take-profit / short
+positions / same-day both -> conservative stop), entry-price backfill (incl.
+the entry-date roll-forward), closing by hand, the frozen-at-exit SPY window,
+the hand-computed summary math, DELETE success/404, and the migration of a
+database created before shorts and take-profits.
 """
 from __future__ import annotations
+
+import sqlite3
+from contextlib import closing
+from datetime import date, timedelta
 
 import pandas as pd
 import pytest
@@ -321,6 +327,7 @@ def test_refresh_skips_symbol_without_data_but_updates_the_rest(portfolio_db, mo
     good = next(p for p in snap["positions"] if p["symbol"] == "GOOD")
     nodata = next(p for p in snap["positions"] if p["symbol"] == "NODATA")
 
+    assert snap["missing_symbols"] == ["NODATA"]
     assert good["last_price"] == 110.0
     assert good["return_pct"] == pytest.approx(10.0)
     # Untouched: still open, nothing backfilled, note intact.
@@ -385,11 +392,163 @@ def test_snapshot_empty_portfolio_is_all_null(portfolio_db):
     assert snap["positions"] == []
     assert snap["refreshed_at"] is None
     assert snap["summary"] == {
-        "count": 0, "open": 0, "stopped": 0,
+        "count": 0, "open": 0, "stopped": 0, "closed": 0,
         "avg_return_pct": None, "win_rate_pct": None,
         "avg_spy_return_pct": None, "vs_spy_pp": None,
         "by_source": [],
     }
+
+
+# ---------------------------------------------------------------------------
+# Take-profit and short positions
+# ---------------------------------------------------------------------------
+
+_LONG = {"source": "手動", "symbol": "AAPL", "market": "us", "entry_date": "2025-06-02",
+         "entry_price": 100.0, "invalid": 95.0, "target": 110.0}
+_SHORT = {**_LONG, "direction": "short", "invalid": 105.0, "target": 90.0, "confirm": 97.0}
+_ENTRY_DAY = ("2025-06-02", 101.0, 99.0, 100.0)
+
+
+@pytest.mark.parametrize("position, later_bars, expected", [
+    pytest.param(
+        _LONG, [("2025-06-03", 111.0, 99.0, 109.0)],
+        {"status": "closed", "exit_reason": "target", "exit_price": 110.0, "return_pct": 10.0},
+        id="long reaches its target"),
+    pytest.param(
+        _LONG, [("2025-06-03", 111.0, 94.0, 109.0)],
+        {"status": "stopped", "exit_reason": "invalid", "exit_price": 95.0, "return_pct": -5.0},
+        id="stop and target on one day count as stopped"),
+    pytest.param(
+        _SHORT, [("2025-06-03", 106.0, 99.0, 104.0)],
+        {"status": "stopped", "exit_reason": "invalid", "exit_price": 105.0, "return_pct": -5.0},
+        id="short is stopped by a rise"),
+    pytest.param(
+        _SHORT, [("2025-06-03", 101.0, 96.0, 98.0), ("2025-06-04", 99.0, 89.0, 91.0)],
+        {"status": "closed", "exit_reason": "target", "exit_price": 90.0, "return_pct": 10.0,
+         "exit_date": "2025-06-04", "confirm_touched": True},
+        id="short profits from a fall"),
+    pytest.param(
+        _SHORT, [("2025-06-03", 101.0, 97.5, 98.0)],
+        {"status": "open", "exit_reason": None, "return_pct": 2.0, "confirm_touched": False},
+        id="open short is marked to the last close"),
+])
+def test_refresh_settles_targets_and_shorts(portfolio_db, monkeypatch, position, later_bars, expected):
+    portfolio_service.import_positions([position])
+    _use_provider(monkeypatch, {"SPY": _SPY_DF, "AAPL": _df([_ENTRY_DAY, *later_bars])})
+    pos = portfolio_service.refresh()["positions"][0]
+    assert {key: pos[key] for key in expected} == {
+        key: pytest.approx(value) if isinstance(value, float) else value
+        for key, value in expected.items()
+    }
+
+
+def test_entry_day_itself_never_exits(portfolio_db, monkeypatch):
+    portfolio_service.import_positions([_LONG])
+    _use_provider(monkeypatch, {
+        "SPY": _SPY_DF, "AAPL": _df([("2025-06-02", 120.0, 80.0, 100.0)]),
+    })
+    assert portfolio_service.refresh()["positions"][0]["status"] == "open"
+
+
+# ---------------------------------------------------------------------------
+# Adding one position by hand
+# ---------------------------------------------------------------------------
+
+def test_add_position_normalizes_symbol_and_guesses_market(client):
+    resp = client.post("/api/portfolio", json={
+        "source": "手動", "symbol": " 2330.tw ", "direction": "short", "entry_date": "2025-06-02",
+        "entry_price": 1000.0, "invalid": 1050.0, "target": 900.0,
+    })
+    assert resp.status_code == 201
+    pos = resp.json()["data"]
+    assert (pos["symbol"], pos["market"], pos["direction"]) == ("2330.TW", "tw", "short")
+    assert (pos["status"], pos["invalid"], pos["target"]) == ("open", 1050.0, 900.0)
+    # Unlike an import, adding the same position again is allowed.
+    assert client.post("/api/portfolio", json={
+        "source": "手動", "symbol": "2330.TW", "entry_date": "2025-06-02",
+    }).status_code == 201
+
+
+@pytest.mark.parametrize("overrides, message", [
+    ({"invalid": 101.0}, "做多時停損價(101)必須低於進場價(100)"),
+    ({"target": 99.0}, "做多時進場價(100)必須低於停利價(99)"),
+    ({"direction": "short", "invalid": 95.0}, "做空時進場價(100)必須低於停損價(95)"),
+    ({"direction": "short", "invalid": 105.0, "target": 101.0}, "做空時停利價(101)必須低於進場價(100)"),
+    ({"entry_price": None, "invalid": 95.0, "target": 90.0}, "做多時停損價(95)必須低於停利價(90)"),
+    ({"entry_date": (date.today() + timedelta(days=1)).isoformat()}, "未來"),
+    ({"entry_date": "2025-6-2"}, "YYYY-MM-DD"),
+    ({"source": " "}, "source"),
+])
+def test_add_position_rejects_impossible_input(client, overrides, message):
+    body = {"source": "手動", "symbol": "AAPL", "entry_date": "2025-06-02", "entry_price": 100.0}
+    resp = client.post("/api/portfolio", json={**body, **overrides})
+    assert resp.status_code == 400
+    assert message in resp.json()["message"]
+    assert client.get("/api/portfolio").json()["data"]["positions"] == []
+
+
+# ---------------------------------------------------------------------------
+# Closing by hand
+# ---------------------------------------------------------------------------
+
+def test_close_position_freezes_price_and_spy_window(client, monkeypatch):
+    portfolio_service.import_positions([{**_LONG, "target": None, "invalid": None}])
+    resp = client.post("/api/portfolio/1/close", json={"exit_price": 104.0, "exit_date": "2025-06-04"})
+    assert resp.status_code == 200
+    pos = resp.json()["data"]
+    assert (pos["status"], pos["exit_reason"], pos["exit_date"]) == ("closed", "manual", "2025-06-04")
+    assert pos["return_pct"] == pytest.approx(4.0)
+
+    # The next refresh fills in SPY's window (06-02 -> 06-04) and leaves the exit alone.
+    _use_provider(monkeypatch, {"SPY": _SPY_DF, "AAPL": _df([("2025-06-05", 200.0, 1.0, 150.0)])})
+    snap = portfolio_service.refresh()
+    assert snap["positions"][0]["exit_price"] == 104.0
+    assert snap["summary"]["closed"] == 1 and snap["summary"]["open"] == 0
+    assert snap["summary"]["avg_spy_return_pct"] == pytest.approx((502.0 / 498.0 - 1) * 100)
+
+
+def test_close_position_errors(client):
+    assert client.post(
+        "/api/portfolio/9/close", json={"exit_price": 1.0, "exit_date": "2025-06-04"}
+    ).status_code == 404
+
+    portfolio_service.import_positions([_LONG, {**_LONG, "symbol": "MSFT", "entry_price": None}])
+
+    def close(position_id, exit_date):
+        resp = client.post(f"/api/portfolio/{position_id}/close",
+                           json={"exit_price": 104.0, "exit_date": exit_date})
+        return resp.status_code, resp.json()["message"]
+
+    assert close(1, "2025-06-01") == (400, "出場日不能早於進場日,也不能是未來的日期")
+    status, message = close(2, "2025-06-04")
+    assert status == 400 and "還沒有進場價" in message
+    assert close(1, "2025-06-04")[0] == 200
+    assert close(1, "2025-06-05") == (400, "這個部位已經出場了")
+
+
+# ---------------------------------------------------------------------------
+# Migration: a database from before shorts and take-profits keeps its rows
+# ---------------------------------------------------------------------------
+
+def test_init_db_upgrades_an_old_positions_table(tmp_path, monkeypatch):
+    db_path = tmp_path / "old.db"
+    with closing(sqlite3.connect(db_path)) as conn, conn:
+        conn.execute("""CREATE TABLE positions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, created_at TEXT NOT NULL, source TEXT NOT NULL,
+            symbol TEXT NOT NULL, market TEXT NOT NULL DEFAULT 'us', entry_date TEXT NOT NULL,
+            entry_price REAL, confirm REAL, invalid REAL, status TEXT NOT NULL DEFAULT 'open',
+            exit_date TEXT, exit_price REAL, exit_reason TEXT, last_price REAL, last_date TEXT,
+            confirm_touched INTEGER NOT NULL DEFAULT 0, note TEXT, spy_entry REAL, spy_exit REAL)""")
+        conn.execute("INSERT INTO positions (created_at, source, symbol, entry_date, entry_price, last_price)"
+                     " VALUES ('t', 'tg', 'AAPL', '2025-06-02', 100, 103)")
+    monkeypatch.setattr(portfolio_repository, "get_settings", lambda: Settings(db_path=str(db_path)))
+
+    portfolio_repository.init_db()
+    portfolio_repository.init_db()  # and again: the upgrade runs only once
+
+    pos = portfolio_service.snapshot()["positions"][0]
+    assert (pos["direction"], pos["target"]) == ("long", None)
+    assert pos["return_pct"] == pytest.approx(3.0)
 
 
 # ---------------------------------------------------------------------------

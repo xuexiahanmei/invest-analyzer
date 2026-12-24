@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import logging
 import threading
-from dataclasses import asdict
+from dataclasses import asdict, dataclass
 from pathlib import Path
 
 import pandas as pd
@@ -30,7 +30,15 @@ from app.schemas.response import (
     TradePlanMetrics,
     TradePlanResponse,
 )
-from app.services import ai_service, analysis_service, chart_service, market_service, strategy_service
+from app.services import (
+    ai_service,
+    analysis_service,
+    chart_service,
+    market_context,
+    market_service,
+    strategy_service,
+    timeframes,
+)
 from app.services.indicators import _fmt
 from app.services.providers.base import Provider
 
@@ -46,8 +54,6 @@ PLAN_SCHEMA = TradePlan.model_json_schema()
 # A market-entry plan should enter near the latest close; a bigger gap is flagged.
 MARKET_ENTRY_TOLERANCE = 0.02
 
-_TIMEFRAME_LABELS = {"15m": "15 分鐘", "1h": "1 小時", "1d": "日", "1wk": "週", "1mo": "月"}
-
 _PLAN_INSTRUCTIONS = """\
 請依你被賦予的策略方法判斷,但這次不要用角色設定裡的 Markdown 格式,改依下列欄位回答:
 - direction:bullish(看多)/ bearish(看空)/ neutral(觀望)。沒有符合策略的進場條件就選 neutral,不要硬做。
@@ -61,18 +67,31 @@ _PLAN_INSTRUCTIONS = """\
 - summary:一句繁體中文的總結。"""
 
 
-def start(
+@dataclass(frozen=True)
+class PlanRequest:
+    """A validated trade-plan request, ready to run."""
+
+    symbol: str
+    market: str
+    interval: str
+    strategy: str
+    model: str
+    provider: Provider
+    system_prompt_file: Path
+
+
+def validate(
     symbol: str,
     interval: str,
     strategy: str,
     model: str | None = None,
     data_source: str | None = None,
     market: str | None = None,
-) -> TradePlanResponse:
-    """Validate, create a 'running' row, then build the plan in the background.
+) -> PlanRequest:
+    """Check a request and fill in its defaults, without creating anything.
 
-    Every check runs before the row is created, so a bad request (unknown
-    model / strategy / data source, unsupported timeframe) leaves no trace.
+    A bad request (unknown model / strategy / data source, unsupported
+    timeframe) raises here, so it leaves no row behind.
     """
     symbol = chart_service.normalize_symbol(symbol)
     market = chart_service.resolve_market(symbol, market)
@@ -82,18 +101,29 @@ def start(
         system_prompt_file = strategy_service.strategy_path(strategy)
     except FileNotFoundError as e:
         raise NotFoundError(str(e)) from e
+    return PlanRequest(symbol, market, interval, strategy, model, provider, system_prompt_file)
 
-    plan_id = trade_plan_repository.create_running(
-        symbol=symbol, market=market, interval=interval, strategy=strategy, model=model,
-        data_source=provider.name,
-    )
+
+def start(request: PlanRequest) -> TradePlanResponse:
+    """Create a 'running' row, then build the plan in the background."""
+    plan_id = _create_running(request)
     response = get(plan_id)  # read before the thread starts, so it always says 'running'
-    threading.Thread(
-        target=_execute,
-        args=(plan_id, symbol, market, interval, provider, system_prompt_file, model),
-        daemon=True,
-    ).start()
+    threading.Thread(target=_execute, args=(plan_id, request), daemon=True).start()
     return response
+
+
+def run_blocking(request: PlanRequest) -> TradePlanResponse:
+    """Build the plan and return it finished (used by the scheduler)."""
+    plan_id = _create_running(request)
+    _execute(plan_id, request)
+    return get(plan_id)
+
+
+def _create_running(request: PlanRequest) -> int:
+    return trade_plan_repository.create_running(
+        symbol=request.symbol, market=request.market, interval=request.interval,
+        strategy=request.strategy, model=request.model, data_source=request.provider.name,
+    )
 
 
 def get(plan_id: int) -> TradePlanResponse:
@@ -168,35 +198,33 @@ def compute_metrics(plan: TradePlan, last_close: float | None) -> TradePlanMetri
 def build_prompt(symbol: str, market: str, interval: str, source: str, df: pd.DataFrame) -> str:
     label = market_service.MARKET_LABELS.get(market, market)
     as_of = chart_service.bar_label(df.index[-1], interval)
-    brief = market_service.summarize_symbol(symbol, df, PLAN_INDICATORS)
+    context = market_context.symbol_lines(symbol, market)
+    brief = market_service.summarize_symbol(symbol, df, PLAN_INDICATORS, context)
     last_close = _fmt(df["Close"].iloc[-1])
     return (
-        f"以下是 {symbol}({label})的{_TIMEFRAME_LABELS.get(interval, interval)}K 數據"
+        f"以下是 {symbol}({label})的{timeframes.LABELS[interval]}K 數據"
         f"(來源={source},共 {len(df)} 根,最後一根 {as_of})。\n"
         "請『只根據這些數據』擬定交易計畫,不要使用你記憶中的任何價格、數字或新聞;"
         "每個價位都要能從數據推得(均線、轉折高低點、近期高低、ATR 倍數等)。"
         "數據不足以判斷時,direction 填 neutral。"
-        "最後一根 K 棒可能還沒收完,它的成交量偏小不代表量縮。\n\n"
+        "最後一根 K 棒可能還沒收完,它的成交量偏小不代表量縮。"
+        "下次財報日、籌碼與總經事件請列入風險考量,沒列出的事件不要自行補充。\n\n"
         f"{brief}\n"
+        f"{market_context.macro_section(market)}\n\n"
         f"{_PLAN_INSTRUCTIONS.format(last_close=last_close)}"
     )
 
 
-def _execute(
-    plan_id: int,
-    symbol: str,
-    market: str,
-    interval: str,
-    provider: Provider,
-    system_prompt_file: Path,
-    model: str,
-) -> None:
+def _execute(plan_id: int, request: PlanRequest) -> None:
     """Fetch bars, ask the model, store the plan. Errors are stored, never raised:
     on the background thread there is no caller left to catch them."""
+    symbol, market, interval, provider = request.symbol, request.market, request.interval, request.provider
     try:
         df = chart_service.load_bars(symbol, market, interval, provider)
         prompt = build_prompt(symbol, market, interval, provider.name, df)
-        res = ai_service.analyze(system_prompt_file, prompt, model, json_schema=PLAN_SCHEMA)
+        res = ai_service.analyze(
+            request.system_prompt_file, prompt, request.model, json_schema=PLAN_SCHEMA
+        )
         plan = _parse_plan(res.get("structured"))
         trade_plan_repository.finish(
             plan_id,

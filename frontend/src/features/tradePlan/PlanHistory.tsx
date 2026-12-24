@@ -1,7 +1,7 @@
-import { STRATEGY_LABEL } from '@/constants/labels'
+import { STRATEGY_LABEL, TIMEFRAME_LABEL } from '@/constants/labels'
 import { fmtDateTime } from '@/utils/format'
 import type { PlanDirection, TradePlanListItem } from '@/types/tradePlan'
-import { DIRECTION_LABEL, TIMEFRAME_LABEL } from './labels'
+import { DIRECTION_LABEL } from './labels'
 import { OutcomeBadge } from './OutcomeBadge'
 
 // Taiwan convention: bullish red, bearish green.

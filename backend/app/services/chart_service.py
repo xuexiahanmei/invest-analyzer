@@ -11,18 +11,7 @@ import pandas as pd
 from app.exceptions import AppError, BadRequestError, UpstreamError
 from app.services import analysis_service, market_service
 from app.services.providers.base import Provider
-
-# Days of history requested per timeframe (the provider's period_days): enough
-# bars for SMA200 (plus its slope) on daily and longer bars, and inside
-# yfinance's intraday limits (15m: last 60 days, 1h: last 730 days).
-LOOKBACK_DAYS: dict[str, int] = {
-    "15m": 30,
-    "1h": 90,
-    "1d": 400,
-    "1wk": 365 * 5,
-    "1mo": 365 * 20,
-}
-INTRADAY = {"15m", "1h"}
+from app.services.timeframes import INTRADAY, LOOKBACK_DAYS
 
 # Bars are shown in the exchange's local time; crypto trades around the clock, so UTC.
 _MARKET_TZ = {"us": "America/New_York", "tw": "Asia/Taipei", "crypto": "UTC"}
@@ -46,7 +35,7 @@ def load_bars(
 ) -> pd.DataFrame:
     """Fetch and clean one symbol's bars; the index is naive exchange-local time.
 
-    period_days defaults to the timeframe's LOOKBACK_DAYS.
+    period_days defaults to the timeframe's window in timeframes.LOOKBACK_DAYS.
     """
     try:
         frames = provider.fetch_all(market, [symbol], period_days or LOOKBACK_DAYS[interval], interval)

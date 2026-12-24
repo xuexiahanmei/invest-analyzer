@@ -1,46 +1,41 @@
 # ═══════════════════════════════════════════════
-#  定時分析排程(可自由調整;改完打 POST /jobs/reload 即生效)
+#  預設排程:只在第一次啟動(資料庫裡還沒有排程)時匯入一次
+#  之後的時間、開關、新增、刪除都在網頁的「排程」頁設定,改這個檔不會生效
 # ═══════════════════════════════════════════════
-#  recurring 每筆:cron 或 interval_minutes 擇一
-#    cron 格式 = "分 時 日 月 星期"   例:"30 16 * * mon-fri"
-#    未指定 timezone 時以本機時區為準,可對每筆 recurring 加 timezone:(IANA 名稱,例 America/New_York)
-#    model 可填 opus / sonnet / haiku(不填則用 settings.yaml 預設)
-#    data_source 可填 yfinance / alpaca / fmp(不填則用 .env 的 DATA_PROVIDER)
-#    enabled: false 可暫時停用某筆而不刪除
+#  schedule 三種寫法:
+#    { type: weekly, days: [mon, wed], time: "16:35", timezone: America/New_York }   # 時間要加引號
+#    { type: interval, hours: 4 }        # 1/2/3/4/6/8/12,從 UTC 午夜起算
+#    { type: once, run_at: "2026-07-03T08:30", timezone: America/New_York }          # 例:非農公布
+#  task 的 kind:analysis / trade_plan / portfolio_refresh / scorecard_refresh / vcp_scan
+#    analysis 的 model、symbols、interval、data_source、indicators 可省略(用預設值)
+#  enabled: false 先不啟用;catch_up: false 錯過時不補跑(兩者預設都是 true)
 # ═══════════════════════════════════════════════
 
-recurring:
-  - name: us_daily
-    enabled: true
-    cron: "35 16 * * mon-fri"     # 美股收盤(16:00 ET)後 35 分,夏冬令自動換算
-    timezone: America/New_York
-    market: us
-    strategy: trend_following
-    model: sonnet
+jobs:
+  - name: 美股每日分析
+    schedule:                     # 收盤(16:00)後 35 分,夏冬令自動換算
+      type: weekly
+      days: [mon, tue, wed, thu, fri]
+      time: "16:35"
+      timezone: America/New_York
+    task: { kind: analysis, market: us, strategy: trend_following, model: sonnet }
 
-  - name: crypto_4h
-    enabled: true
-    interval_minutes: 240         # 每 4 小時一次(走 claude 訂閱額度,頻率勿設太高)
-    market: crypto
-    strategy: mean_reversion
-    model: haiku
+  - name: 加密貨幣每 4 小時分析      # 走 claude 訂閱額度,頻率勿設太高
+    schedule: { type: interval, hours: 4 }
+    task: { kind: analysis, market: crypto, strategy: mean_reversion, model: haiku }
 
-  - name: tw_daily
-    enabled: true
-    cron: "0 14 * * mon-fri"      # 台股收盤後 14:00
-    market: tw
-    strategy: trend_following
-    model: sonnet
+  - name: 台股每日分析
+    schedule:                     # 收盤(13:30)後半小時
+      type: weekly
+      days: [mon, tue, wed, thu, fri]
+      time: "14:00"
+      timezone: Asia/Taipei
+    task: { kind: analysis, market: tw, strategy: trend_following, model: sonnet }
 
-# ═══════════════════════════════════════════════
-#  特殊事件(一次性時點):非農 NFP、FOMC、CPI 等
-#    run_at 格式 = "YYYY-MM-DD HH:MM"(本機時區)
-#    跑完一次即結束;時間已過的會自動略過
-# ═══════════════════════════════════════════════
-special_events:
-  - name: nfp_2026_07
-    enabled: false                # 已過期,留作格式範例
-    run_at: "2026-07-03 20:30"    # 7 月非農(美東 08:30 ≈ 台灣夏令 20:30)
-    market: us
-    strategy: news_event
-    model: opus
+  - name: 美股 VCP 選股掃描          # 不用 AI;Yahoo 的日線收盤後要一陣子才齊
+    schedule:
+      type: weekly
+      days: [mon, tue, wed, thu, fri]
+      time: "18:00"
+      timezone: America/New_York
+    task: { kind: vcp_scan }

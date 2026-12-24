@@ -1,15 +1,16 @@
-"""Paper-portfolio endpoints: import positions, refresh quotes, snapshot, delete.
+"""Paper-portfolio endpoints: add or import positions, refresh quotes, snapshot,
+close, delete.
 
-Thin router: every rule (entry backfill, stop-loss settlement, SPY benchmark,
-summary math) lives in portfolio_service.
+Thin router: every rule (entry backfill, stop / target settlement, SPY
+benchmark, summary math) lives in portfolio_service.
 """
 from __future__ import annotations
 
 from fastapi import APIRouter
 
 from app.schemas.common import ApiResponse
-from app.schemas.request import ImportPositionsRequest
-from app.schemas.response import PortfolioSnapshot
+from app.schemas.request import AddPositionRequest, ClosePositionRequest, ImportPositionsRequest
+from app.schemas.response import PortfolioSnapshot, PositionOut
 from app.services import portfolio_service
 
 router = APIRouter()
@@ -30,6 +31,19 @@ def refresh_portfolio() -> ApiResponse[PortfolioSnapshot]:
 @router.get("/portfolio")
 def get_portfolio() -> ApiResponse[PortfolioSnapshot]:
     return ApiResponse.ok(PortfolioSnapshot(**portfolio_service.snapshot()))
+
+
+@router.post("/portfolio", status_code=201)
+def add_position(req: AddPositionRequest) -> ApiResponse[PositionOut]:
+    """Add one position; call /portfolio/refresh afterwards to price it."""
+    position = portfolio_service.add_position(req.model_dump())
+    return ApiResponse.ok(PositionOut(**position), message="已加入模擬倉")
+
+
+@router.post("/portfolio/{position_id}/close")
+def close_position(position_id: int, req: ClosePositionRequest) -> ApiResponse[PositionOut]:
+    position = portfolio_service.close_position(position_id, req.exit_price, req.exit_date)
+    return ApiResponse.ok(PositionOut(**position), message="已平倉")
 
 
 @router.delete("/portfolio/{position_id}")

@@ -8,11 +8,16 @@ export const API_PATHS = {
   ANALYSIS_BY_ID: (id: number) => `/api/analyses/${id}`,
 
   JOBS: '/api/jobs',
-  JOBS_RELOAD: '/api/jobs/reload',
+  JOB_BY_ID: (id: number) => `/api/jobs/${id}`,
+  JOB_RUN: (id: number) => `/api/jobs/${id}/run`,
+  JOB_RUNS: '/api/jobs/runs',
 
   PORTFOLIO: '/api/portfolio',
   PORTFOLIO_REFRESH: '/api/portfolio/refresh',
   PORTFOLIO_BY_ID: (id: number) => `/api/portfolio/${id}`,
+  PORTFOLIO_CLOSE: (id: number) => `/api/portfolio/${id}/close`,
+
+  VCP_SCAN: '/api/scans/vcp',
 
   BACKTEST: '/api/backtest',
   BACKTEST_STRATEGIES: '/api/backtest/strategies',
