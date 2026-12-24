@@ -1,7 +1,7 @@
 """Application settings (env-backed) and config/path helpers.
 
 Env values come from the repo-root `.env` (shared with the frontend). Domain
-config (watchlist, schedule) stays in YAML files under `backend/config/`.
+config (watchlist, default schedule) stays in YAML files under `backend/config/`.
 """
 from __future__ import annotations
 

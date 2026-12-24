@@ -16,6 +16,19 @@ import pytest  # noqa: E402 (must follow the sys.path insert above)
 
 from app.core.config import Settings  # noqa: E402
 from app.repositories import analysis_repository  # noqa: E402
+from app.services import market_context  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def offline_market_context(monkeypatch):
+    """Cut market_context's network lookups in every test: briefs then say the
+    lookup failed. test_market_context.py serves canned data instead."""
+
+    def offline(*_args):
+        raise ConnectionError("offline test")
+
+    for lookup in ("_earnings_calendar", "_releases", "_chip_frames"):
+        monkeypatch.setattr(market_context, lookup, offline)
 
 
 @pytest.fixture

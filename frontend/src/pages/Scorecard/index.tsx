@@ -1,15 +1,14 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Loading } from '@/components'
+import { ErrorBanner, Loading, PageHeader } from '@/components'
+import { PRIMARY_BUTTON_CLS } from '@/constants/styles'
 // Direct file imports: the feature's index also exports PlanChart, which would
 // pull lightweight-charts into this chart-free page.
 import { LIMIT_EXPIRY_BARS } from '@/features/tradePlan/labels'
 import { ScorecardTable } from '@/features/tradePlan/ScorecardTable'
 import { tradePlanService } from '@/services'
-import { fmtDateTime, fmtPct, fmtR, returnColorClass } from '@/utils/format'
+import { errorText, fmtDateTime, fmtPct, fmtR, returnColorClass } from '@/utils/format'
 import type { PlanFetchFailure, PlanScorecard, ScorecardStats } from '@/types/tradePlan'
-
-const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
 export default function ScorecardPage() {
   const [card, setCard] = useState<PlanScorecard | null>(null)
@@ -43,28 +42,21 @@ export default function ScorecardPage() {
 
   return (
     <>
-      <div className="flex flex-wrap items-center justify-between gap-3 px-6 pt-6">
-        <div>
-          <h1 className="text-lg font-bold text-slate-100">計畫成績</h1>
-          <p className="mt-0.5 text-xs text-slate-500">
+      <PageHeader
+        title="計畫成績"
+        description={
+          <>
             用每份 AI 交易計畫之後的 K 線,檢查它先碰到停損還是停利,再依策略 × 模型統計。上次更新:
             {card?.refreshed_at ? fmtDateTime(card.refreshed_at) : '—'}
-          </p>
-        </div>
-        <button
-          onClick={() => void refresh()}
-          disabled={refreshing || loading}
-          className="rounded bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-50"
-        >
+          </>
+        }
+      >
+        <button onClick={() => void refresh()} disabled={refreshing || loading} className={PRIMARY_BUTTON_CLS}>
           {refreshing ? '更新中…' : '更新成績'}
         </button>
-      </div>
+      </PageHeader>
 
-      {error && (
-        <div className="mx-6 mt-4 rounded border border-red-800 bg-red-950/50 px-4 py-2 text-sm text-red-300">
-          ⚠️ {error}
-        </div>
-      )}
+      <ErrorBanner message={error} />
 
       <main className="space-y-6 px-6 py-6">
         {loading ? (

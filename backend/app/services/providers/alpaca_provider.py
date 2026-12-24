@@ -23,6 +23,7 @@ _CRYPTO_URL = "https://data.alpaca.markets/v1beta3/crypto/us/bars"
 # Interval -> Alpaca timeframe. supported_intervals is exactly this key set.
 _TIMEFRAME = {
     "1d": "1Day",
+    "4h": "4Hour",
     "1h": "1Hour",
     "30m": "30Min",
     "15m": "15Min",

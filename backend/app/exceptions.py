@@ -39,7 +39,7 @@ class BadRequestError(AppError):
 
 
 class UpstreamError(AppError):
-    """The claude CLI (AI backend) failed or timed out."""
+    """Something outside this app failed: the claude CLI, or a data source."""
 
     status_code = 502
     code = "UPSTREAM_ERROR"

@@ -6,12 +6,12 @@
 
 ```
 app/
-├── api/routers/      # REST 端點(controller):meta / analysis / jobs
-├── services/         # 業務邏輯:analysis(編排)/ market / strategy / ai(claude -p)
-├── repositories/     # 資料存取:analysis_repository(SQLite)
-├── models/           # 實體(entity):Analysis
-├── schemas/          # DTO:request / response / common(ApiResponse, PageResponse)
-├── core/             # config(設定)+ scheduler(APScheduler)
+├── api/routers/      # REST 端點(controller):meta / analysis / jobs / portfolio / backtest / market / trade_plan / scan
+├── services/         # 業務邏輯:analysis(編排)/ market / strategy / ai(claude -p)/ trade_plan / portfolio / schedule / scan / backtest …
+├── repositories/     # 資料存取(SQLite):analysis / trade_plan / portfolio / schedule / scan
+├── models/           # 實體(entity,dataclass)
+├── schemas/          # DTO:request / response / schedule / common(ApiResponse, PageResponse)
+├── core/             # config(設定)+ scheduler(每 20 秒檢查一次有沒有到期的排程)
 ├── exceptions.py     # 自訂例外 + 全域處理器(統一 ApiResponse 錯誤格式)
 └── main.py           # app factory:掛 /api、CORS、例外處理、lifespan
 ```
@@ -35,5 +35,6 @@ python run.py
 ## 設定
 
 - 環境變數讀**專案根目錄** `.env`(見 `.env.example`):`CLAUDE_COMMAND`、`DEFAULT_MODEL`、`ANALYSIS_TIMEOUT`、`API_PORT`、`DB_PATH`。
-- 領域設定(YAML)在 `config/`:`watchlist.yaml`(各市場標的)、`schedule.yaml`(定時 + 特殊事件)。
+- 領域設定(YAML)在 `config/`:`watchlist.yaml`(各市場標的)、`schedule.yaml`(預設排程,只在第一次啟動時
+  匯入資料庫,之後在網頁的「排程」頁設定)。
 - 策略 system prompt 在 `prompts/*.md`。

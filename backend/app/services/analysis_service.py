@@ -23,6 +23,7 @@ from app.repositories import analysis_repository
 from app.schemas.response import AnalysisResponse
 from app.services import ai_service, indicators, market_service, providers, strategy_service
 from app.services.providers.base import Provider
+from app.services.timeframes import LOOKBACK_DAYS
 
 log = logging.getLogger("invest.analysis_service")
 
@@ -38,7 +39,8 @@ def _build_user_prompt(market: str, brief: str) -> str:
     label = market_service.MARKET_LABELS.get(market, market)
     return (
         f"以下是{label}的最新市場數據。請『只根據這些數據』進行分析,"
-        "不要使用你記憶中的任何價格或數字;若數據不足以判斷,請直接說明。\n\n"
+        "不要使用你記憶中的任何價格或數字;若數據不足以判斷,請直接說明。"
+        "數據若列出財報日、籌碼或總經事件,請一併考慮;沒列出的事件不要自行補充。\n\n"
         f"{brief}\n\n"
         "請依照你被賦予的策略角色,輸出分析結論。"
     )
@@ -89,7 +91,7 @@ def resolve_provider(data_source: str | None, market: str, interval: str) -> Pro
     return provider
 
 
-def _validate(
+def validate(
     market: str,
     strategy: str,
     model: str | None,
@@ -100,10 +102,11 @@ def _validate(
 ) -> tuple[list[str], str, Path, Provider]:
     """Validate a would-be analysis request before any DB row is created.
 
-    Shared by start_analysis and run_blocking so both entry points reject bad
-    requests (unknown model, unknown strategy, no symbols, bad data source,
-    unknown indicator) with the exact same 400/404 behavior, before touching
-    the (slow) market-data fetch.
+    Shared by start_analysis, run_blocking and schedule_service (which checks a
+    job when it is saved), so every entry point rejects bad requests (unknown
+    model, unknown strategy, no symbols, bad data source, unknown indicator)
+    with the exact same 400/404 behavior, before touching the (slow)
+    market-data fetch.
     """
     symbols = symbols or get_watchlist().get(market, [])
     if not symbols:
@@ -134,7 +137,7 @@ def _execute(
     symbols: list[str],
     system_prompt_file: Path,
     model: str,
-    lookback_days: int,
+    lookback_days: int | None,
     interval: str,
     provider: Provider,
     selected_indicators: list[str] | None = None,
@@ -148,7 +151,7 @@ def _execute(
     """
     try:
         brief = market_service.build_market_brief(
-            market, symbols, lookback_days, interval, provider=provider,
+            market, symbols, lookback_days or LOOKBACK_DAYS[interval], interval, provider=provider,
             selected_indicators=selected_indicators,
         )
         res = ai_service.analyze(system_prompt_file, _build_user_prompt(market, brief), model)
@@ -163,7 +166,7 @@ def start_analysis(
     strategy: str,
     model: str | None = None,
     symbols: list[str] | None = None,
-    lookback_days: int = 120,
+    lookback_days: int | None = None,
     interval: str = "1d",
     trigger: str = "manual",
     data_source: str | None = None,
@@ -174,7 +177,7 @@ def start_analysis(
     Returns immediately with status='running' so the caller (the API) can
     respond with 202 without waiting for the AI call to finish.
     """
-    symbols, model, system_prompt_file, provider = _validate(
+    symbols, model, system_prompt_file, provider = validate(
         market, strategy, model, symbols, interval, data_source, indicators
     )
 
@@ -211,7 +214,7 @@ def run_blocking(
     strategy: str,
     model: str | None = None,
     symbols: list[str] | None = None,
-    lookback_days: int = 120,
+    lookback_days: int | None = None,
     interval: str = "1d",
     trigger: str = "manual",
     data_source: str | None = None,
@@ -222,7 +225,7 @@ def run_blocking(
     Used by the scheduler, which has no HTTP caller to poll for a result and
     so needs to wait for completion before returning.
     """
-    symbols, model, system_prompt_file, provider = _validate(
+    symbols, model, system_prompt_file, provider = validate(
         market, strategy, model, symbols, interval, data_source, indicators
     )
 

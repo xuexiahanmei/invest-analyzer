@@ -33,6 +33,7 @@ export interface AnalyzeRequest {
   strategy: string
   model?: string
   symbols?: string[]
+  /** Omitted = enough history for every indicator at this interval. */
   lookback_days?: number
   interval?: string
   data_source?: string
@@ -68,25 +69,6 @@ export interface AnalysisListItem {
   data_source: string
 }
 
-export interface JobInfo {
-  id: string
-  next_run: string | null
-  trigger: string
-}
-
 export interface StrategyList {
   strategies: string[]
-}
-
-/** UI-only: metadata shown above a rendered report. */
-export interface ResultMeta {
-  id?: number
-  market: string
-  strategy: string
-  model: string
-  symbols: string[]
-  cost_usd: number | null
-  created_at?: string
-  status?: AnalysisStatus
-  data_source?: string
 }

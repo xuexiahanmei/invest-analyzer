@@ -1,4 +1,7 @@
 @base = http://127.0.0.1:8000
+# 修改、執行、刪除時用的 id,先改成要操作的那一筆(0 不存在,會回 404)
+@jobId = 0
+@positionId = 0
 
 ### 服務資訊
 GET {{base}}/api/
@@ -25,11 +28,76 @@ GET {{base}}/api/analyses?limit=20
 ### 單筆分析
 GET {{base}}/api/analyses/1
 
-### 排程工作
+### 排程清單(含下次執行時間與最近一次結果)
 GET {{base}}/api/jobs
 
-### 重新載入排程
-POST {{base}}/api/jobs/reload
+### 新增排程(schedule:weekly / interval / once;task:analysis / trade_plan / portfolio_refresh / scorecard_refresh / vcp_scan)
+POST {{base}}/api/jobs
+Content-Type: application/json
+
+{
+  "name": "每晚更新模擬倉",
+  "schedule": { "type": "weekly", "days": ["mon", "tue", "wed", "thu", "fri"], "time": "17:00", "timezone": "America/New_York" },
+  "task": { "kind": "portfolio_refresh" }
+}
+
+### 修改排程(整筆取代;這裡示範停用,並改成錯過不補跑)
+PUT {{base}}/api/jobs/{{jobId}}
+Content-Type: application/json
+
+{
+  "name": "加密貨幣每 4 小時分析",
+  "enabled": false,
+  "catch_up": false,
+  "schedule": { "type": "interval", "hours": 4 },
+  "task": { "kind": "analysis", "market": "crypto", "strategy": "mean_reversion", "model": "haiku" }
+}
+
+### 立即執行一次(非同步,202;結果看執行紀錄)
+POST {{base}}/api/jobs/{{jobId}}/run
+
+### 執行紀錄(新到舊)
+GET {{base}}/api/jobs/runs?limit=30
+
+### 刪除排程(過去的執行紀錄會保留)
+DELETE {{base}}/api/jobs/{{jobId}}
+
+### VCP 選股:等待突破名單與突破紀錄
+GET {{base}}/api/scans/vcp
+
+### 開始掃描全部美股(非同步,202,約 3 分鐘;進度看上一個請求的 run.progress)
+POST {{base}}/api/scans/vcp
+
+### 模擬倉
+GET {{base}}/api/portfolio
+
+### 加入模擬倉(direction:long / short;entry_price 不填就用進場日收盤價;invalid = 停損,target = 停利)
+POST {{base}}/api/portfolio
+Content-Type: application/json
+
+{
+  "source": "手動",
+  "symbol": "NVDA",
+  "direction": "long",
+  "entry_date": "2026-12-21",
+  "invalid": 120,
+  "target": 160
+}
+
+### 更新模擬倉報價(結算停損 / 停利)
+POST {{base}}/api/portfolio/refresh
+
+### 手動平倉
+POST {{base}}/api/portfolio/{{positionId}}/close
+Content-Type: application/json
+
+{
+  "exit_price": 140,
+  "exit_date": "2026-12-23"
+}
+
+### 刪除模擬倉部位
+DELETE {{base}}/api/portfolio/{{positionId}}
 
 ### 回測策略清單
 GET {{base}}/api/backtest/strategies
@@ -54,7 +122,7 @@ Content-Type: application/json
   "data_source": "finmind"
 }
 
-### 圖表 K 棒(週期:15m / 1h / 1d / 1wk / 1mo;市場由代號判斷)
+### 圖表 K 棒(週期:15m / 1h / 4h / 1d / 1wk / 1mo;市場由代號判斷)
 GET {{base}}/api/market/bars?symbol=BTC-USD&interval=1d
 
 ### AI 交易計畫(非同步,202;輪詢下一個請求)

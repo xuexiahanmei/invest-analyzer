@@ -1,9 +1,10 @@
 """FMP (Financial Modeling Prep) provider: REST calls via `requests`.
 
-Covers US stocks and crypto. The free tier has no batch-quote endpoint, so
-symbols are requested one at a time (this is comparatively slow for large
-watchlists, but the free tier's ~250 requests/day is the real constraint
-anyway).
+Covers US stocks and crypto through FMP's "stable" API (the older /api/v3
+routes are only open to accounts that already used them). The free tier has no
+batch-quote endpoint, so symbols are requested one at a time (this is
+comparatively slow for large watchlists, but the free tier's ~250 requests/day
+is the real constraint anyway).
 """
 from __future__ import annotations
 
@@ -16,10 +17,11 @@ from app.core.config import get_settings
 from app.exceptions import UpstreamError
 from app.services.providers.base import Provider
 
-_BASE_URL = "https://financialmodelingprep.com/api/v3"
+_BASE_URL = "https://financialmodelingprep.com/stable"
 
 # Interval -> FMP intraday resolution path segment.
 _INTRADAY_RES = {
+    "4h": "4hour",
     "1h": "1hour",
     "30m": "30min",
     "15m": "15min",
@@ -63,36 +65,31 @@ def _rows_to_df(rows: list[dict]) -> pd.DataFrame:
     return df[["Open", "High", "Low", "Close", "Volume"]]
 
 
-def _fetch_daily(symbol: str, period_days: int) -> pd.DataFrame | None:
-    key = get_settings().fmp_api_key
-    to_date = date.today()
-    from_date = to_date - timedelta(days=period_days)
-    url = f"{_BASE_URL}/historical-price-full/{symbol}"
+def _fetch(symbol: str, interval: str, period_days: int) -> pd.DataFrame | None:
+    """One symbol's bars, or None when FMP doesn't know the symbol.
 
-    resp = requests.get(
-        url,
-        params={"from": from_date.isoformat(), "to": to_date.isoformat(), "apikey": key},
-        timeout=30,
-    )
+    The API key travels in the query string, and requests quotes the full URL in
+    its exception messages. Connection errors are therefore replaced rather than
+    chained (`from None`): the message is stored in the database, shown in the
+    UI and logged, and must never contain the key.
+    """
+    path = "historical-price-eod/full" if interval == "1d" else f"historical-chart/{_INTRADAY_RES[interval]}"
+    today = date.today()
+    params = {
+        "symbol": symbol,
+        "from": (today - timedelta(days=period_days)).isoformat(),
+        "to": today.isoformat(),
+        "apikey": get_settings().fmp_api_key,
+    }
+    try:
+        resp = requests.get(f"{_BASE_URL}/{path}", params=params, timeout=30)
+    except requests.RequestException:
+        raise UpstreamError("FMP 連線失敗,請稍後再試") from None
     if resp.status_code == 404:
         return None
     _raise_for_status(resp)
 
-    rows = (resp.json() or {}).get("historical") or []
-    return _rows_to_df(rows) if rows else None
-
-
-def _fetch_intraday(symbol: str, interval: str) -> pd.DataFrame | None:
-    key = get_settings().fmp_api_key
-    res = _INTRADAY_RES[interval]
-    url = f"{_BASE_URL}/historical-chart/{res}/{symbol}"
-
-    resp = requests.get(url, params={"apikey": key}, timeout=30)
-    if resp.status_code == 404:
-        return None
-    _raise_for_status(resp)
-
-    rows = resp.json() or []
+    rows = resp.json()
     return _rows_to_df(rows) if rows else None
 
 
@@ -111,12 +108,6 @@ class FMPProvider(Provider):
         if not symbols:
             return {}
 
-        result: dict[str, pd.DataFrame | None] = {}
-        for sym in symbols:
-            fmp_sym = _fmp_symbol(market, sym)
-            if interval == "1d":
-                df = _fetch_daily(fmp_sym, period_days)
-            else:
-                df = _fetch_intraday(fmp_sym, interval)
-            result[sym] = df
-        return result
+        return {
+            sym: _fetch(_fmp_symbol(market, sym), interval, period_days) for sym in symbols
+        }

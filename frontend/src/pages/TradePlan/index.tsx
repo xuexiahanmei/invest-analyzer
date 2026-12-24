@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Badge, Loading } from '@/components'
-import { STRATEGY_LABEL } from '@/constants/labels'
+import { Link, useSearchParams } from 'react-router-dom'
+import { Badge, ErrorBanner, Loading } from '@/components'
+import { STRATEGY_LABEL, TIMEFRAME_LABEL } from '@/constants/labels'
+import { draftFromPlan } from '@/features/portfolio/drafts'
 import {
   DirectionCard,
   OutcomeCard,
@@ -8,13 +10,13 @@ import {
   PlanForm,
   PlanHistory,
   PlanReasons,
+  PositionSizer,
   RiskRewardGrid,
   TimeframeTabs,
 } from '@/features/tradePlan'
 import { ENTRY_COLOR, GAIN_COLOR, KEY_LEVEL_COLOR, LOSS_COLOR } from '@/features/tradePlan/colors'
-import { TIMEFRAME_LABEL } from '@/features/tradePlan/labels'
 import { metaService, tradePlanService } from '@/services'
-import { fmtDateTime, fmtQuote, fmtSignedPct, returnColorClass } from '@/utils/format'
+import { errorText, fmtDateTime, fmtQuote, fmtSignedPct, returnColorClass } from '@/utils/format'
 import { guessMarket } from '@/utils/market'
 import type { RootInfo } from '@/types/analysis'
 import type {
@@ -35,13 +37,14 @@ interface ChartState {
   error: string
 }
 
-const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e))
-
 export default function TradePlanPage() {
+  // Other pages link here with ?symbol=; it only sets where the page starts.
+  const [searchParams] = useSearchParams()
+  const startSymbol = searchParams.get('symbol')?.toUpperCase() || DEFAULT_SYMBOL
   const [info, setInfo] = useState<RootInfo | null>(null)
   const [symbolOptions, setSymbolOptions] = useState<string[]>([])
-  const [symbolInput, setSymbolInput] = useState(DEFAULT_SYMBOL)
-  const [symbol, setSymbol] = useState(DEFAULT_SYMBOL) // the charted symbol
+  const [symbolInput, setSymbolInput] = useState(startSymbol)
+  const [symbol, setSymbol] = useState(startSymbol) // the charted symbol
   const [timeframe, setTimeframe] = useState<Timeframe>('1d')
   const [dataSource, setDataSource] = useState('') // empty = backend default
   const [chartReload, setChartReload] = useState(0)
@@ -202,11 +205,7 @@ export default function TradePlanPage() {
         onAnalyze={(strategy, model) => void analyze(strategy, model)}
       />
 
-      {error && (
-        <div className="mx-6 mt-4 rounded border border-red-800 bg-red-950/50 px-4 py-2 text-sm text-red-300">
-          ⚠️ {error}
-        </div>
-      )}
+      <ErrorBanner message={error} />
 
       <main className="grid grid-cols-1 gap-6 px-6 py-6 lg:grid-cols-[1fr_320px]">
         <div className="min-w-0 space-y-6">
@@ -284,6 +283,9 @@ function PlanPanel({
     )
   }
 
+  const { entry, stop_loss: stop } = plan.plan
+  const position = draftFromPlan(plan)
+
   return (
     <section className="space-y-5">
       <div className="flex flex-wrap gap-2 text-xs">
@@ -309,9 +311,23 @@ function PlanPanel({
       <DirectionCard plan={plan.plan} />
 
       <div>
-        <h2 className="mb-3 text-base font-semibold text-slate-100">風險與報酬</h2>
+        <div className="mb-3 flex items-center justify-between">
+          <h2 className="text-base font-semibold text-slate-100">風險與報酬</h2>
+          {position && (
+            <Link to="/portfolio" state={position} className="text-sm text-blue-400 hover:text-blue-300">
+              加入模擬倉
+            </Link>
+          )}
+        </div>
         <RiskRewardGrid plan={plan.plan} metrics={plan.metrics} />
       </div>
+
+      {entry != null && stop != null && plan.metrics?.risk_pct != null && (
+        <div>
+          <h2 className="mb-3 text-base font-semibold text-slate-100">部位大小</h2>
+          <PositionSizer key={plan.market} entry={entry} stop={stop} market={plan.market} />
+        </div>
+      )}
 
       <div>
         <h2 className="mb-3 text-base font-semibold text-slate-100">後續結果</h2>

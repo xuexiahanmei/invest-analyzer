@@ -28,7 +28,7 @@ export function SummaryCards({ summary }: { summary: PortfolioSummary }) {
       <Card
         label="總部位數"
         value={String(summary.count)}
-        sub={`開倉 ${summary.open} · 已停損 ${summary.stopped}`}
+        sub={`持有 ${summary.open} · 停損 ${summary.stopped} · 停利/平倉 ${summary.closed}`}
       />
       <Card
         label="等權平均報酬"

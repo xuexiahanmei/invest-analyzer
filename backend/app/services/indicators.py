@@ -2,7 +2,7 @@
 an OHLCV DataFrame into brief lines.
 
 market_service composes a symbol summary from the entries the caller
-selected (frontend checkboxes / schedule.yaml), so adding a new indicator
+selected (checkboxes on the dashboard / schedule page), so adding a new indicator
 means writing one compute function and registering it below -- no changes
 to the brief-building or API plumbing.
 

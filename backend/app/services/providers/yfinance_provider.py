@@ -27,7 +27,7 @@ class YFinanceProvider(Provider):
     label = "Yahoo Finance(免費,免金鑰)"
     supported_markets = {"us", "crypto", "tw"}
     supported_intervals = {
-        "1m", "2m", "5m", "15m", "30m", "60m", "90m", "1h", "1d", "5d", "1wk", "1mo",
+        "1m", "2m", "5m", "15m", "30m", "60m", "90m", "1h", "4h", "1d", "5d", "1wk", "1mo",
     }
 
     def is_ready(self) -> bool:

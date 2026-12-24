@@ -20,10 +20,12 @@ CREATE TABLE IF NOT EXISTS positions (
     source     TEXT NOT NULL,
     symbol     TEXT NOT NULL,
     market     TEXT NOT NULL DEFAULT 'us',
+    direction  TEXT NOT NULL DEFAULT 'long',
     entry_date TEXT NOT NULL,
     entry_price REAL,
     confirm    REAL,
     invalid    REAL,
+    target     REAL,
     status     TEXT NOT NULL DEFAULT 'open',
     exit_date  TEXT,
     exit_price REAL,
@@ -70,6 +72,42 @@ def init_db() -> None:
         conn.execute(_SCHEMA)
         conn.execute(_META_SCHEMA)
 
+        # Databases created before shorts and take-profits: every old row is a long.
+        cols = {row["name"] for row in conn.execute("PRAGMA table_info(positions)")}
+        if "direction" not in cols:
+            conn.execute("ALTER TABLE positions ADD COLUMN direction TEXT NOT NULL DEFAULT 'long'")
+        if "target" not in cols:
+            conn.execute("ALTER TABLE positions ADD COLUMN target REAL")
+
+
+def insert(item: dict) -> int:
+    """Insert one position (duplicates allowed) and return its id."""
+    with closing(_conn()) as conn, conn:
+        return _insert(conn, item)
+
+
+def _insert(conn: sqlite3.Connection, item: dict) -> int:
+    cur = conn.execute(
+        """INSERT INTO positions
+           (created_at, source, symbol, market, direction, entry_date, entry_price,
+            confirm, invalid, target, note)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+        (
+            datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            item["source"],
+            item["symbol"],
+            item["market"],
+            item["direction"],
+            item["entry_date"],
+            item["entry_price"],
+            item["confirm"],
+            item["invalid"],
+            item["target"],
+            item["note"],
+        ),
+    )
+    return int(cur.lastrowid)
+
 
 def bulk_insert(items: list[dict]) -> tuple[int, int]:
     """Insert positions, skipping duplicates; returns (imported, skipped).
@@ -80,7 +118,6 @@ def bulk_insert(items: list[dict]) -> tuple[int, int]:
     """
     imported = 0
     skipped = 0
-    now = datetime.now(timezone.utc).isoformat(timespec="seconds")
     with closing(_conn()) as conn, conn:  # closing -> close; conn -> transaction
         for item in items:
             dup = conn.execute(
@@ -90,23 +127,7 @@ def bulk_insert(items: list[dict]) -> tuple[int, int]:
             if dup:
                 skipped += 1
                 continue
-            conn.execute(
-                """INSERT INTO positions
-                   (created_at, source, symbol, market, entry_date, entry_price,
-                    confirm, invalid, status, confirm_touched, note)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'open', 0, ?)""",
-                (
-                    now,
-                    item["source"],
-                    item["symbol"],
-                    item.get("market", "us"),
-                    item["entry_date"],
-                    item.get("entry_price"),
-                    item.get("confirm"),
-                    item.get("invalid"),
-                    item.get("note"),
-                ),
-            )
+            _insert(conn, item)
             imported += 1
     return imported, skipped
 
